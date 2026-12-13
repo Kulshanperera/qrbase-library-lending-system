@@ -205,57 +205,111 @@ if ($viewId) {
 
       <!-- Card 1: Add Book Form -->
       <div class="custom-card">
-        <h2 class="fw-bold mb-4" style="color: #1f3f35;">Add Books to Catalog</h2>
+        <div class="d-flex align-items-center mb-4">
+          <div class="bg-success bg-opacity-10 p-3 rounded-circle me-3">
+            <i class="bi bi-journal-plus text-success fs-3"></i>
+          </div>
+          <div>
+            <h2 class="fw-bold mb-0" style="color: #1f3f35;">Add New Book</h2>
+            <p class="text-muted mb-0" style="font-size: 14px;">Fill in the details below to add a new title to the
+              catalog.</p>
+          </div>
+        </div>
 
         <form class="needs-validation" method="post" action="" novalidate>
 
-          <div class="row mb-3">
-            <label for="bookTitle" class="col-sm-4 col-form-label">Book Title <span class="text-danger">*</span></label>
-            <div class="col-sm-8">
-              <input type="text" name="title" class="form-control" id="bookTitle" placeholder="Book Title" required>
-              <div class="invalid-feedback">Please enter the book title.</div>
-            </div>
-          </div>
-
-          <div class="row mb-3">
-            <label for="bookAuthor" class="col-sm-4 col-form-label">Book Author <span
+          <!-- Row 1: Title -->
+          <div class="form-floating mb-3">
+            <input type="text" name="title" class="form-control" id="bookTitle" placeholder="Book Title" required>
+            <label for="bookTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span
                 class="text-danger">*</span></label>
-            <div class="col-sm-8">
-              <input type="text" name="author" class="form-control" id="bookAuthor" placeholder="Book Author" required>
-              <div class="invalid-feedback">Please enter the Book Author.</div>
+            <div class="invalid-feedback">Please enter the book title.</div>
+          </div>
+
+          <!-- Row 2: Author & ISBN Side-by-Side -->
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <div class="form-floating">
+                <input type="text" name="author" class="form-control" id="bookAuthor" placeholder="Book Author"
+                  required>
+                <label for="bookAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span
+                    class="text-danger">*</span></label>
+                <div class="invalid-feedback">Please enter the author.</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-floating">
+                <input type="text" name="isbn" class="form-control" id="bookIsbn" placeholder="Book ISBN" required>
+                <label for="bookIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span
+                    class="text-danger">*</span></label>
+                <div class="invalid-feedback">Please enter the ISBN.</div>
+              </div>
             </div>
           </div>
 
-          <div class="row mb-3">
-            <label for="bookIsbn" class="col-sm-4 col-form-label">Book ISBN <span class="text-danger">*</span></label>
-            <div class="col-sm-8">
-              <input type="text" name="isbn" class="form-control" id="bookIsbn" placeholder="Book ISBN" required>
-              <div class="invalid-feedback">Please enter the Book ISBN.</div>
+          <!-- Row 3: Category (Searchable Input) -->
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <div class="form-floating">
+                <!-- Using a datalist allows users to TYPE to search instead of clicking a long dropdown -->
+                <input class="form-control" list="categoryOptions" id="bookCategory" name="category"
+                  placeholder="Type to search category..." required>
+                <label for="bookCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span
+                    class="text-danger">*</span></label>
+                <datalist id="categoryOptions">
+                  <option value="Art & Design">
+                  <option value="Biography">
+                  <option value="Business & Economics">
+                  <option value="Children's Books">
+                  <option value="Classic Fiction">
+                  <option value="Comics & Graphic Novels">
+                  <option value="Computer Science">
+                  <option value="Cookbooks">
+                  <option value="Education & Teaching">
+                  <option value="Engineering">
+                  <option value="Fantasy">
+                  <option value="Health & Fitness">
+                  <option value="History">
+                  <option value="Horror">
+                  <option value="Law">
+                  <option value="Mathematics">
+                  <option value="Medicine">
+                  <option value="Mystery">
+                  <option value="Philosophy">
+                  <option value="Poetry">
+                  <option value="Politics">
+                  <option value="Psychology">
+                  <option value="Religion & Spirituality">
+                  <option value="Romance">
+                  <option value="Science">
+                  <option value="Science Fiction">
+                  <option value="Self-Help">
+                  <option value="Software Engineering">
+                  <option value="Sports">
+                  <option value="Thriller">
+                  <option value="Travel">
+                </datalist>
+                <div class="invalid-feedback">Please select or type a category.</div>
+              </div>
+            </div>
+
+            <!-- Row 3: Publisher -->
+            <div class="col-md-6">
+              <div class="form-floating">
+                <input type="text" name="publisher" class="form-control" id="bookPublisher" placeholder="Book Publisher"
+                  required>
+                <label for="bookPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span
+                    class="text-danger">*</span></label>
+                <div class="invalid-feedback">Please enter the publisher.</div>
+              </div>
             </div>
           </div>
 
-          <div class="row mb-3">
-            <label for="bookCategory" class="col-sm-4 col-form-label">Book Category <span
-                class="text-danger">*</span></label>
-            <div class="col-sm-8">
-              <input type="text" name="category" class="form-control" id="bookCategory" placeholder="Book Category"
-                required>
-              <div class="invalid-feedback">Please enter the Book Category.</div>
-            </div>
-          </div>
-
-          <div class="row mb-4">
-            <label for="bookPublisher" class="col-sm-4 col-form-label">Book Publisher <span
-                class="text-danger">*</span></label>
-            <div class="col-sm-8">
-              <input type="text" name="publisher" class="form-control" id="bookPublisher" placeholder="Book Publisher"
-                required>
-              <div class="invalid-feedback">Please enter the Book Publisher.</div>
-            </div>
-          </div>
-
-          <div class="col-12">
-            <button class="btn btn-issue px-4" type="submit" name="add_book">Add Book</button>
+          <!-- Submit Button -->
+          <div class="d-flex justify-content-end mt-4">
+            <button class="btn btn-issue px-5 py-2 fs-5 rounded-pill" type="submit" name="add_book">
+              <i class="bi bi-check-circle me-2"></i> Save Book
+            </button>
           </div>
         </form>
       </div>
@@ -401,6 +455,77 @@ if ($viewId) {
             }, false)
           })
       })()
+    // 1. Function to handle when a user clicks a category
+    function selectCategory(element) {
+      const categoryName = element.textContent;
+
+      // Update the button text
+      document.getElementById('selectedCategoryText').textContent = categoryName;
+
+      // Update the hidden input that PHP will read
+      const hiddenInput = document.getElementById('bookCategory');
+      hiddenInput.value = categoryName;
+
+      // Remove the red error border if it was there
+      hiddenInput.classList.remove('is-invalid');
+      hiddenInput.classList.add('is-valid');
+
+      // Close the dropdown (Bootstrap 5 way)
+      const dropdown = bootstrap.Dropdown.getInstance(document.getElementById('categoryDropdownBtn'));
+      if (dropdown) dropdown.hide();
+    }
+
+    // 2. Function to filter the list when typing in the search bar
+    function filterCategories() {
+      const searchInput = document.getElementById('categorySearch').value.toLowerCase();
+      const listItems = document.querySelectorAll('#categoryList li');
+
+      listItems.forEach(item => {
+        const text = item.textContent.toLowerCase();
+        if (text.includes(searchInput)) {
+          item.style.display = 'block';
+        } else {
+          item.style.display = 'none';
+        }
+      });
+    }
+
+    // 3. Prevent the dropdown from closing when clicking inside the search box
+    document.addEventListener('DOMContentLoaded', function () {
+      const searchInput = document.getElementById('categorySearch');
+      const dropdownMenu = document.querySelector('.dropdown-menu');
+
+      // Stop clicks on the menu from closing it
+      dropdownMenu.addEventListener('click', function (e) {
+        e.stopPropagation();
+      });
+    });
+
+    // 4. Bootstrap Form Validation Fix for Hidden Input
+    // Because the input is hidden, Bootstrap might not validate it automatically.
+    (function () {
+      'use strict'
+      var forms = document.querySelectorAll('.needs-validation')
+      Array.prototype.slice.call(forms)
+        .forEach(function (form) {
+          form.addEventListener('submit', function (event) {
+            const hiddenCategory = document.getElementById('bookCategory');
+
+            if (hiddenCategory.value === '') {
+              event.preventDefault();
+              event.stopPropagation();
+              hiddenCategory.classList.add('is-invalid'); // Show error
+            }
+
+            if (!form.checkValidity()) {
+              event.preventDefault()
+              event.stopPropagation()
+            }
+            form.classList.add('was-validated')
+          }, false)
+        })
+    })();
+
   </script>
 </body>
 

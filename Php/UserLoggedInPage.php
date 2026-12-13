@@ -9,10 +9,31 @@ require_once __DIR__ . '/function.php';
 
 requireRole(['teacher', 'student']);
 
-
 $role = currentRole();
 $baseUrl = rtrim(BASE_URL, '/');
-$pageTitle = 'Member Page';
+$pageTitle = 'My Dashboard';
+
+// --- 1. Fetch the logged-in user's data (including their QR code) ---
+$stmt = $pdo->prepare("SELECT * FROM users WHERE user_id = ?");
+$stmt->execute([currentUserId()]);
+$me = $stmt->fetch();
+
+if (!$me) {
+    die("User account not found.");
+}
+
+// --- 2. Fetch Active Loans ---
+$stmt = $pdo->prepare(
+    "SELECT l.loan_id, l.due_date, l.checkout_date, l.renewal_count, b.title
+     FROM loans l
+     JOIN book_copies bc ON bc.copy_id = l.copy_id
+     JOIN books b ON b.book_id = bc.book_id
+     WHERE l.member_id = ? AND l.return_date IS NULL
+     ORDER BY l.due_date ASC"
+);
+$stmt->execute([currentUserId()]);
+$activeLoans = $stmt->fetchAll();
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,6 +45,7 @@ $pageTitle = 'Member Page';
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  
   <style>
     body {
       background-color: #f3ebd9;
@@ -34,15 +56,18 @@ $pageTitle = 'Member Page';
       height: 100%;
       background-color: #ffffff;
       border: 1px solid #e0e0e0;
-      border-radius: 4px;
+      border-radius: 8px;
       padding: 2rem;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.02);
     }
 
-    .member-qr-code {
-      display: block;
-      width: min(100%, 240px);
-      height: auto;
-      margin: 0 auto;
+    .qr-box {
+      display: inline-block;
+      padding: 1rem;
+      background: #f8f9fa;
+      border-radius: 8px;
+      border: 1px dashed #ccc;
+      margin: 1rem 0;
     }
   </style>
 </head>
@@ -99,23 +124,78 @@ $pageTitle = 'Member Page';
   <div class="container mt-5">
     <div class="w-100" style="max-width: 950px; margin: 0 auto;">
 
+      <!-- Card 1: QR Code -->
       <div class="custom-card text-center">
         <h1 class="h2 mb-4" id="member-qr-heading">Member QR Code</h1>
 
-        <button class="btn btn-outline-success mb-4" type="button" data-bs-toggle="collapse"
-          data-bs-target="#qrCodeContainer" aria-expanded="true" aria-controls="qrCodeContainer">
-          <i class="bi bi-eye-slash me-1" id="qrToggleIcon"></i>
-          <span id="qrToggleText">Hide QR Code</span>
+        <!-- Button to toggle the QR code (Starts as "Show") -->
+        <button class="btn btn-success mb-4" type="button" data-bs-toggle="collapse"
+          data-bs-target="#qrCodeContainer" aria-expanded="false" aria-controls="qrCodeContainer">
+          <i class="bi bi-eye me-1" id="qrToggleIcon"></i>
+          <span id="qrToggleText">Show QR Code</span>
         </button>
 
-        <div class="collapse show" id="qrCodeContainer">
-          <img class="member-qr-code" src="../Images/TestQRCode.png" alt="Sample member QR code">
+        <!-- Collapsible Container (Starts hidden with 'collapse' instead of 'collapse show') -->
+        <div class="collapse" id="qrCodeContainer">
+          <p class="text-muted mb-2" style="font-size:14px;">Show this at the circulation desk to borrow or return a book.</p>
+          
+          <div class="qr-box">
+            <!-- The div where the QR code will be generated -->
+            <div id="member-qr"></div>
+          </div>
+          
+          <p class="font-monospace text-muted mb-0" style="font-size:14px;">
+            <?= h($me['qr_code'] ?? 'No QR generated') ?>
+          </p>
         </div>
       </div>
 
+      <!-- Card 2: Books on Loan -->
       <div class="custom-card mt-4">
-        <h2 class="h2 mb-4" id="loans-heading">Books currently on loan</h2>
-        <p class="mb-0">No loan details are available on this page yet.</p>
+        <h2 class="h2 mb-4" id="loans-heading">Books Currently On Loan</h2>
+        
+        <?php if (empty($activeLoans)): ?>
+          <div class="alert alert-info mb-0">
+            <i class="bi bi-info-circle me-2"></i> You don't have any books out right now. 
+            Visit the <a href="<?= h($baseUrl) ?>/UserBookCatalogPage.php" class="alert-link">catalog</a> to see what's available.
+          </div>
+        <?php else: ?>
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Title</th>
+                  <th>Checked Out</th>
+                  <th>Due Date</th>
+                  <th>Renewals</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($activeLoans as $loan): ?>
+                  <tr>
+                    <td class="fw-semibold"><?= h($loan['title']) ?></td>
+                    <td><?= formatDate($loan['checkout_date']) ?></td>
+                    <td>
+                      <?= formatDate($loan['due_date']) ?>
+                      <br>
+                      <?php if (isOverdue($loan['due_date'])): ?>
+                        <span class="badge bg-danger mt-1"><i class="bi bi-exclamation-triangle me-1"></i><?= daysOverdue($loan['due_date']) ?> day(s) overdue</span>
+                      <?php elseif (isDueSoon($loan['due_date'])): ?>
+                        <span class="badge bg-warning text-dark mt-1"><i class="bi bi-clock me-1"></i>Due soon</span>
+                      <?php else: ?>
+                        <span class="badge bg-success mt-1"><i class="bi bi-check-circle me-1"></i>On track</span>
+                      <?php endif; ?>
+                    </td>
+                    <td><?= (int) $loan['renewal_count'] ?> / <?= MAX_RENEWALS ?></td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted mt-3 mb-0" style="font-size:13px;">
+            <i class="bi bi-info-circle me-1"></i> To renew, take your member QR code to a member of staff — renewals aren't self-service in this version.
+          </p>
+        <?php endif; ?>
       </div>
 
     </div>
@@ -126,24 +206,64 @@ $pageTitle = 'Member Page';
   </footer>
 
   <script src="../js/bootstrap.bundle.min.js"></script>
+  
+  <!-- QR Code Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  
   <script>
+    // 1. Generate the QR Code 
+    <?php if (!empty($me['qr_code'])): ?>
+      new QRCode(document.getElementById("member-qr"), {
+        text: "<?= h($me['qr_code']) ?>",
+        width: 180,
+        height: 180,
+        colorDark : "#1f3f35",
+        colorLight : "#ffffff",
+        correctLevel : QRCode.CorrectLevel.H
+      });
+    <?php else: ?>
+      document.getElementById("member-qr").innerHTML = "<span class='text-danger'>No QR code generated.</span>";
+    <?php endif; ?>
+
+    // 2. Handle the Show/Hide Button and Auto-Hide Timer
     (function () {
       'use strict';
 
       var qrContainer = document.getElementById('qrCodeContainer');
       var qrIcon = document.getElementById('qrToggleIcon');
       var qrText = document.getElementById('qrToggleText');
+      var autoHideTimer = null; // Variable to hold the timer
 
       if (!qrContainer || !qrIcon || !qrText) return;
 
+      // When the QR code is SHOWN
       qrContainer.addEventListener('shown.bs.collapse', function () {
+        // Update Button UI
         qrIcon.className = 'bi bi-eye-slash me-1';
         qrText.textContent = 'Hide QR Code';
+
+        // Start 10-second timer to auto-hide
+        autoHideTimer = setTimeout(function() {
+          // This triggers the Bootstrap collapse to hide
+          var bsCollapse = bootstrap.Collapse.getInstance(qrContainer);
+          if (!bsCollapse) {
+             bsCollapse = new bootstrap.Collapse(qrContainer, { toggle: false });
+          }
+          bsCollapse.hide();
+        }, 10000); // 10,000 milliseconds = 10 seconds
       });
 
+      // When the QR code is HIDDEN (either manually or by the timer)
       qrContainer.addEventListener('hidden.bs.collapse', function () {
+        // Update Button UI
         qrIcon.className = 'bi bi-eye me-1';
         qrText.textContent = 'Show QR Code';
+
+        // Clear the timer if it's still running
+        if (autoHideTimer) {
+          clearTimeout(autoHideTimer);
+          autoHideTimer = null;
+        }
       });
     })();
   </script>

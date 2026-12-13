@@ -11,7 +11,61 @@ requireRole('staff');
 
 $role = currentRole();
 $baseUrl = rtrim(BASE_URL, '/');
-$pageTitle = 'Book Catalog';
+$pageTitle = 'Renew a Loan';
+
+$error = '';
+$success = '';
+$memberQr = trim($_POST['member_qr'] ?? $_GET['member_qr'] ?? '');
+
+// --- 1. Handle Renewal Action ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['renew_loan_id'])) {
+  $loanId = (int) $_POST['renew_loan_id'];
+
+  $stmt = $pdo->prepare("SELECT * FROM loans WHERE loan_id = ? AND return_date IS NULL");
+  $stmt->execute([$loanId]);
+  $loan = $stmt->fetch();
+
+  if (!$loan) {
+    $error = 'That loan could not be found or has already been returned.';
+  } elseif ((int) $loan['renewal_count'] >= MAX_RENEWALS) {
+    $error = 'This loan has already reached the renewal limit (' . MAX_RENEWALS . ').';
+  } else {
+    $newDue = extendDueDate($loan['due_date']);
+    $pdo->beginTransaction();
+    $stmt = $pdo->prepare("UPDATE loans SET due_date = ?, renewal_count = renewal_count + 1 WHERE loan_id = ?");
+    $stmt->execute([$newDue, $loanId]);
+    $stmt = $pdo->prepare(
+      "INSERT INTO renewals (loan_id, old_due_date, new_due_date, renewed_by) VALUES (?, ?, ?, ?)"
+    );
+    $stmt->execute([$loanId, $loan['due_date'], $newDue, currentUserId()]);
+    $pdo->commit();
+    $success = 'Loan renewed — new due date ' . formatDate($newDue) . '.';
+  }
+}
+
+// --- 2. Look Up Member and Loans ---
+$member = null;
+$loans = [];
+if ($memberQr !== '') {
+  $stmt = $pdo->prepare("SELECT * FROM users WHERE qr_code = ? AND role IN ('student','teacher')");
+  $stmt->execute([$memberQr]);
+  $member = $stmt->fetch();
+
+  if (!$member) {
+    $error = $error ?: 'No member found for that QR code.';
+  } else {
+    $stmt = $pdo->prepare(
+      "SELECT l.*, b.title FROM loans l
+       JOIN book_copies bc ON bc.copy_id = l.copy_id
+       JOIN books b ON b.book_id = bc.book_id
+       WHERE l.member_id = ? AND l.return_date IS NULL
+       ORDER BY l.due_date ASC"
+    );
+    $stmt->execute([$member['user_id']]);
+    $loans = $stmt->fetchAll();
+  }
+}
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -19,14 +73,11 @@ $pageTitle = 'Book Catalog';
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= h($pageTitle) ?> | <?= h(SITE_NAME) ?></title>
 
-  <title>Front Desk</title>
-
-  <!-- Bootstrap CSS -->
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 
-  <!-- Custom CSS -->
   <style>
     body {
       background-color: #f3ebd9;
@@ -36,9 +87,10 @@ $pageTitle = 'Book Catalog';
     .custom-card {
       background-color: #ffffff;
       border: 1px solid #e0e0e0;
-      border-radius: 4px;
+      border-radius: 8px;
       padding: 2rem;
       margin-bottom: 2rem;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.02);
     }
 
     .btn-issue {
@@ -52,18 +104,22 @@ $pageTitle = 'Book Catalog';
       color: white;
     }
 
-    /* Camera Modal Styles */
     #cameraContainer {
       display: none;
       text-align: center;
       margin-top: 15px;
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
     }
 
-    #cameraFeed {
+    #reader {
       width: 100%;
       max-width: 400px;
+      margin: 0 auto;
       border-radius: 8px;
-      background-color: #000;
+      overflow: hidden;
     }
   </style>
 </head>
@@ -72,7 +128,7 @@ $pageTitle = 'Book Catalog';
   <!-- ================= HEADER / NAVBAR ================= -->
   <nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
     <div class="container">
-      <a class="navbar-brand d-flex align-items-center fw-bold" href="HomePage.php">
+      <a class="navbar-brand d-flex align-items-center fw-bold" href="<?= h($baseUrl) ?>/HomePage.php">
         <i class="bi bi-book-half me-2 fs-4"></i>
         <?= h(SITE_NAME) ?>
       </a>
@@ -84,24 +140,20 @@ $pageTitle = 'Book Catalog';
 
       <div class="collapse navbar-collapse" id="mainNavbar">
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
-
           <li class="nav-item">
             <a class="nav-link<?= isActive('StaffLoggedInPage.php') ? ' active' : '' ?>"
               <?= isActive('StaffLoggedInPage.php') ? 'aria-current="page"' : '' ?>
               href="<?= h($baseUrl) ?>/StaffLoggedInPage.php">Dashboard</a>
           </li>
-
           <li class="nav-item">
             <a class="nav-link<?= isActive('StaffReturnBookPage.php') ? ' active' : '' ?>"
               <?= isActive('StaffReturnBookPage.php') ? 'aria-current="page"' : '' ?>
               href="<?= h($baseUrl) ?>/StaffReturnBookPage.php">Return</a>
           </li>
-
           <li class="nav-item">
             <a class="nav-link<?= isActive('StaffRenewBookPage.php') ? ' active' : '' ?>"
-              <?= isActive('StaffRenewBookPage.php') ? 'aria-current="page"' : '' ?> href="
-              <?= h($baseUrl) ?>/StaffRenewBookPage.php">Renew
-            </a>
+              <?= isActive('StaffRenewBookPage.php') ? 'aria-current="page"' : '' ?>
+              href="<?= h($baseUrl) ?>/StaffRenewBookPage.php">Renew</a>
           </li>
 
           <li class="nav-item ms-lg-3">
@@ -115,7 +167,6 @@ $pageTitle = 'Book Catalog';
               <i class="bi bi-box-arrow-right me-1"></i> Log out
             </a>
           </li>
-
         </ul>
       </div>
     </div>
@@ -126,40 +177,98 @@ $pageTitle = 'Book Catalog';
   <div class="container mt-5">
     <div class="w-100" style="max-width: 950px; margin: 0 auto;">
 
-      <!-- Card: Issue Book -->
+      <!-- Card: Scan Member -->
       <div class="custom-card">
-        <h1 class="fw-bold mb-4" style="color: #1f3f35;">Renew Book</h1>
+        <h1 class="fw-bold mb-4" style="color: #1f3f35;">Renew a Loan</h1>
 
-        <!-- Member QR Input -->
-        <div class="row mb-3 align-items-center">
-          <label for="memberQrInput" class="col-sm-4 col-form-label fw-bold">Enter Member QR data</label>
-          <div class="col-sm-8">
-            <div class="input-group">
-              <input type="text" class="form-control" id="memberQrInput" value="MEM-04286CAC58"
-                placeholder="Scan or enter member ID" required>
-              <button class="btn btn-issue" type="button" onclick="toggleCamera('memberQrInput')">
-                <i class="bi bi-qr-code-scan me-1"></i> Scan QR
-              </button>
+        <!-- Alerts -->
+        <?php if ($error): ?>
+          <div class="alert alert-danger alert-dismissible fade show">
+            <?= h($error) ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        <?php endif; ?>
+        <?php if ($success): ?>
+          <div class="alert alert-success alert-dismissible fade show">
+            <i class="bi bi-check-circle-fill me-2"></i> <?= h($success) ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        <?php endif; ?>
+
+        <!-- Lookup Form (GET) -->
+        <form method="get" action="">
+          <div class="row mb-3 align-items-center">
+            <label for="memberQrInput" class="col-sm-4 col-form-label fw-bold">Enter Member QR data</label>
+            <div class="col-sm-8">
+              <div class="input-group">
+                <input type="text" class="form-control" id="memberQrInput" name="member_qr" value="<?= h($memberQr) ?>" placeholder="Scan or enter member ID" required>
+                <button class="btn btn-issue" type="button" onclick="startCamera('memberQrInput')">
+                  <i class="bi bi-qr-code-scan me-1"></i> Scan QR
+                </button>
+                <button class="btn btn-outline-success" type="submit">
+                  <i class="bi bi-search me-1"></i> Look Up
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </form>
 
-        <!-- Hidden Camera Container (Appears when a Scan button is clicked) -->
+        <!-- Camera Container -->
         <div id="cameraContainer" class="mb-4">
           <p class="text-muted mb-2">Point your camera at the QR code...</p>
-          <video id="cameraFeed" autoplay playsinline></video>
-          <br>
+          <div id="reader"></div>
           <button class="btn btn-danger mt-3" type="button" onclick="stopCamera()">
             <i class="bi bi-x-circle me-1"></i> Close Camera
           </button>
-          <p id="cameraError" class="text-danger mt-2" style="display: none;"></p>
         </div>
 
-        <!-- Centered Issue Button -->
-        <div class="d-flex justify-content-center mt-4">
-          <button class="btn btn-issue px-5 py-2 fs-5">Renew Book</button>
-        </div>
       </div>
+
+      <!-- Card: Active Loans (Only shows if member is found) -->
+      <?php if ($member): ?>
+        <div class="custom-card">
+          <h3 class="fw-bold mb-4" style="color: #1f3f35;">
+            <?= h($member['full_name']) ?>'s Active Loans
+          </h3>
+          
+          <?php if (empty($loans)): ?>
+            <div class="alert alert-info mb-0">
+              <i class="bi bi-info-circle me-2"></i> No active loans for this member.
+            </div>
+          <?php else: ?>
+            <div class="table-responsive">
+              <table class="table table-hover table-bordered align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Title</th>
+                    <th>Due Date</th>
+                    <th>Renewals</th>
+                    <th class="text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($loans as $l): ?>
+                    <tr>
+                      <td class="fw-semibold"><?= h($l['title']) ?></td>
+                      <td><?= formatDate($l['due_date']) ?></td>
+                      <td><?= (int)$l['renewal_count'] ?> / <?= MAX_RENEWALS ?></td>
+                      <td class="text-center">
+                        <form method="post" class="d-inline">
+                          <input type="hidden" name="member_qr" value="<?= h($memberQr) ?>">
+                          <input type="hidden" name="renew_loan_id" value="<?= (int)$l['loan_id'] ?>">
+                          <button type="submit" class="btn btn-sm btn-success" <?= (int)$l['renewal_count'] >= MAX_RENEWALS ? 'disabled' : '' ?>>
+                            <i class="bi bi-arrow-clockwise me-1"></i> Renew
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
 
     </div>
   </div>
@@ -171,68 +280,63 @@ $pageTitle = 'Book Catalog';
 
   <!-- Bootstrap JavaScript -->
   <script src="../js/bootstrap.bundle.min.js"></script>
+  
+  <!-- HTML5 QR Code Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 
   <!-- Camera JavaScript -->
   <script>
-    const video = document.getElementById('cameraFeed');
+    let html5QrCode = null;
+    let currentTargetInput = null;
     const cameraContainer = document.getElementById('cameraContainer');
-    const errorMsg = document.getElementById('cameraError');
 
-    let stream = null;
-    let currentTargetInput = null; // Keeps track of which input box we are scanning for
-
-    // Function to start/stop the camera
-    async function toggleCamera(targetInputId) {
-      // If camera is already on, stop it first
-      if (stream) {
+    function startCamera(targetInputId) {
+      if (html5QrCode) {
         stopCamera();
         return;
       }
 
       currentTargetInput = document.getElementById(targetInputId);
+      cameraContainer.style.display = 'block';
 
-      try {
-        // Request rear camera ("environment")
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" }
-        });
+      html5QrCode = new Html5Qrcode("reader");
 
-        video.srcObject = stream;
-        cameraContainer.style.display = 'block';
-        errorMsg.style.display = 'none';
+      const config = { 
+        fps: 10, 
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.0
+      };
 
-        // Scroll to the camera view smoothly
-        cameraContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-        // Simulate a QR scan after 4 seconds (For testing purposes)
-        // In a real app, you would use html5-qrcode library here to detect the code
-        setTimeout(() => {
-          if (stream) {
-            // Fake scanned data
-            currentTargetInput.value = targetInputId === 'memberQrInput' ? 'MEM-99999SCANNED' : 'BK-99999SCANNED';
-            // Flash green to show success
-            currentTargetInput.classList.add('is-valid');
-            setTimeout(() => currentTargetInput.classList.remove('is-valid'), 10000);
-            stopCamera();
-          }
-        }, 10000);
-
-      } catch (err) {
-        console.error("Error accessing camera: ", err);
-        cameraContainer.style.display = 'block';
-        errorMsg.textContent = "Could not access camera. Ensure you are using HTTPS or localhost and have granted permission.";
-        errorMsg.style.display = 'block';
-      }
+      html5QrCode.start(
+        { facingMode: "environment" },
+        config,
+        (decodedText, decodedResult) => {
+          currentTargetInput.value = decodedText;
+          currentTargetInput.classList.add('is-valid');
+          setTimeout(() => currentTargetInput.classList.remove('is-valid'), 3000);
+          stopCamera();
+        },
+        (errorMessage) => {
+          // Ignore per-frame scanning errors
+        }
+      ).catch((err) => {
+        alert("Could not start camera: " + err);
+        cameraContainer.style.display = 'none';
+      });
     }
 
-    // Function to stop the camera
     function stopCamera() {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        video.srcObject = null;
-        stream = null;
+      if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          html5QrCode = null;
+          cameraContainer.style.display = 'none';
+        }).catch((err) => {
+          console.error("Failed to stop camera", err);
+        });
+      } else {
+        cameraContainer.style.display = 'none';
       }
-      cameraContainer.style.display = 'none';
     }
   </script>
 </body>

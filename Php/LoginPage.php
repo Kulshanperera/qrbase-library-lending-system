@@ -154,6 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
           <div class="col-12">
             <button class="btn btn-primary" type="submit">Login</button>
+              <p style="margin-top:14px;font-size:13px;"><a href="forgot_password.php">Forgot your password?</a></p>
           </div>
         </form>
       </div>
