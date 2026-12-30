@@ -1,4 +1,12 @@
 <?php
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+require_once __DIR__ . '/PHPMailer/src/Exception.php';
+require_once __DIR__ . '/PHPMailer/src/PHPMailer.php';
+require_once __DIR__ . '/PHPMailer/src/SMTP.php';
+
 /**
  * Generates a short, unique-looking token to use as a QR code value.
  * $prefix helps distinguish member QR codes from book QR codes at a glance.
@@ -105,51 +113,70 @@ function isOverdue(string $dueDate): bool
 {
     return $dueDate < date('Y-m-d');
 }
-define('MAX_RENEWALS', 2);   
+define('MAX_RENEWALS', 2);
 define('DUE_SOON_WINDOW', 3);   // "due soon" = within this many days
 function isDueSoon(string $dueDate): bool
 {
     $daysAway = (strtotime($dueDate) - strtotime(date('Y-m-d'))) / 86400;
     return $daysAway >= 0 && $daysAway <= DUE_SOON_WINDOW;
 }
-function extendDueDate(string $currentDueDate, int $days = LOAN_DAYS): string {
+function extendDueDate(string $currentDueDate, int $days = LOAN_DAYS): string
+{
     return date('Y-m-d', strtotime($currentDueDate . " +$days days"));
 }
-function daysOverdue(string $dueDate): int {
+function daysOverdue(string $dueDate): int
+{
     $diff = (strtotime(date('Y-m-d')) - strtotime($dueDate)) / 86400;
     return max(0, (int) $diff);
 }
 
-function sendOverdueEmail($toEmail, $toName, $bookTitle, $dueDate) {
-    // 1. Set the subject
-    $subject = "Overdue Book Notice: " . $bookTitle;
+function sendOverdueEmail($toEmail, $toName, $bookTitle, $dueDate)
+{
+    $mail = new PHPMailer(true);
 
-    // 2. Build the HTML message
-    $message = "
-    <html>
-    <head><title>Overdue Notice</title></head>
-    <body style='font-family: Arial, sans-serif; color: #333;'>
-        <h2 style='color: #1f3f35;'>Library Overdue Notice</h2>
-        <p>Dear <strong>$toName</strong>,</p>
-        <p>This is a friendly reminder that the following book is currently overdue:</p>
-        <div style='background: #f8f9fa; padding: 10px; border-left: 4px solid #dc3545; margin: 15px 0;'>
-            <strong>Book:</strong> $bookTitle<br>
-            <strong>Due Date:</strong> " . formatDate($dueDate) . "
-        </div>
-        <p>Please return the book to the library as soon as possible to avoid further late fees.</p>
-        <br>
-        <p>Thank you,<br>Library Staff</p>
-    </body>
-    </html>
-    ";
+    try {
+        $mail->isSMTP();
+        $mail->Host       = 'smtp.gmail.com';
+        $mail->SMTPAuth   = true;
+        $mail->Username   = 'testlibrarylend@gmail.com';
+        $mail->Password   = 'joxigspunlwoxpky';
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port       = 587;
 
-    // 3. Set Headers (Use your REAL email here)
-    $headers  = "MIME-Version: 1.0" . "\r\n";
-    $headers .= "Content-type:text/html;charset=UTF-8" . "\r\n";
-    $headers .= "From: t.kulshan@gmail.com" . "\r\n"; 
-    $headers .= "Reply-To: t.kulshan@gmail.com" . "\r\n";
+        $mail->SMTPOptions = array(
+            'ssl' => array(
+                'verify_peer' => false,
+                'verify_peer_name' => false,
+                'allow_self_signed' => true
+            )
+        );
 
-    // 4. Send using native mail() (sendmail.ini handles the password)
-    return mail($toEmail, $subject, $message, $headers);
+        $mail->setFrom('testlibrarylend@gmail.com', 'Library System');
+        $mail->addAddress($toEmail, $toName);
+
+        $mail->isHTML(true);
+        $mail->Subject = "Overdue Book Notice: " . $bookTitle;
+        $mail->Body    = "
+        <html>
+        <body style='font-family: Arial, sans-serif; color: #333;'>
+            <h2 style='color: #1f3f35;'>Library Overdue Notice</h2>
+            <p>Dear <strong>$toName</strong>,</p>
+            <p>The following book is currently overdue:</p>
+            <div style='background: #f8f9fa; padding: 10px; border-left: 4px solid #dc3545;'>
+                <strong>Book:</strong> $bookTitle<br>
+                <strong>Due Date:</strong> " . formatDate($dueDate) . "
+            </div>
+            <p>Please return it as soon as possible.</p>
+            <p>Thank you,<br>Library Staff</p>
+        </body>
+        </html>
+        ";
+
+        $mail->send();
+        return true;
+    } catch (Exception $e) {
+        echo "<div class='alert alert-warning'><strong>Email Error:</strong> " . $mail->ErrorInfo . "</div>";
+        return false;
+    }
 }
 ?>

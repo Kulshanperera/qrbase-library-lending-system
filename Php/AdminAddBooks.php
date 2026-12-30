@@ -5,23 +5,31 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
   session_start();
 }
 
-// 3. Load your dependencies
+// Load dependencies
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/function.php';
 
-// 4. Now check the role
+// Check role
 requireRole('admin');
 
-// 5. Set variables
 $role = currentRole();
 $baseUrl = rtrim(BASE_URL, '/');
 $pageTitle = 'Book Catalog';
 
-// Initialize messages
 $error = '';
 $success = '';
 
-// Add a new book
+// --- Check for Flash Messages from Redirects ---
+if (isset($_SESSION['flash_error'])) {
+  $error = $_SESSION['flash_error'];
+  unset($_SESSION['flash_error']);
+}
+if (isset($_SESSION['flash_success'])) {
+  $success = $_SESSION['flash_success'];
+  unset($_SESSION['flash_success']);
+}
+
+// --- 1. Add a new book ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
   $title = trim($_POST['title'] ?? '');
   $author = trim($_POST['author'] ?? '');
@@ -36,26 +44,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
       "INSERT INTO books (title, author, isbn, category, publisher, added_by) VALUES (?, ?, ?, ?, ?, ?)"
     );
     $stmt->execute([$title, $author, $isbn, $category, $publisher, currentUserId()]);
-    $success = 'Added "' . h($title) . '" to the catalog. Add copies below to generate QR code.';
+    $_SESSION['flash_success'] = 'Added "' . h($title) . '" to the catalog. Add copies below to generate QR code.';
+    header('Location: ' . $_SERVER['PHP_SELF']);
+    exit;
   }
 }
 
-// Add a copy
+// --- 2. Update existing book ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_book'])) {
+  $bookId = (int) ($_POST['book_id'] ?? 0);
+  $title = trim($_POST['title'] ?? '');
+  $author = trim($_POST['author'] ?? '');
+  $isbn = trim($_POST['isbn'] ?? '');
+  $category = trim($_POST['category'] ?? '');
+  $publisher = trim($_POST['publisher'] ?? '');
+
+  if ($title === '') {
+    $error = 'Title is required.';
+  } else {
+    $stmt = $pdo->prepare(
+      "UPDATE books SET title = ?, author = ?, isbn = ?, category = ?, publisher = ? WHERE book_id = ?"
+    );
+    $stmt->execute([$title, $author, $isbn, $category, $publisher, $bookId]);
+    $_SESSION['flash_success'] = 'Book details updated successfully.';
+    header('Location: ' . $_SERVER['PHP_SELF']);
+    exit;
+  }
+}
+
+// --- 3. Add a copy ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_copy'])) {
   $bookId = (int) $_POST['book_id'];
   $qr = generateUniqueToken('BK-');
 
-  $stmt = $pdo->prepare("INSERT INTO book_copies (book_id, qr_code) VALUES (?, ?)");
+  $stmt = $pdo->prepare("INSERT INTO book_copies (book_id, qr_code, status) VALUES (?, ?, 'available')");
   $stmt->execute([$bookId, $qr]);
-  $success = 'New copy added with QR code ' . $qr . '.';
+  $_SESSION['flash_success'] = 'New copy added with QR code ' . $qr . '.';
+  header('Location: ' . $_SERVER['PHP_SELF'] . '?view=' . $bookId);
+  exit;
 }
 
-// Delete a book 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_book'])) {
-
+// --- 4. Soft Delete a single book copy ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_copy'])) {
+  $copyId = (int) $_POST['copy_id'];
   $bookId = (int) $_POST['book_id'];
+
+  // Check if this specific copy is currently on loan
   $stmt = $pdo->prepare(
-    // Check if the deleting book has copies on loan
+    "SELECT COUNT(*) as c FROM loans WHERE copy_id = ? AND return_date IS NULL"
+  );
+  $stmt->execute([$copyId]);
+  $result = $stmt->fetch();
+
+  if ($result['c'] > 0) {
+    $_SESSION['flash_error'] = 'Cannot remove this book copy — it is currently on loan to a member. Please return it first.';
+  } else {
+    // SOFT DELETE: Mark status as 'removed' instead of physical DELETE
+    $stmt = $pdo->prepare("UPDATE book_copies SET status = 'removed' WHERE copy_id = ?");
+    $stmt->execute([$copyId]);
+    $_SESSION['flash_success'] = 'Book copy removed successfully. Its QR code is now inactive.';
+  }
+  
+  header('Location: ' . $_SERVER['PHP_SELF'] . '?view=' . $bookId);
+  exit;
+}
+
+// --- 5. Delete a book ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_book'])) {
+  $bookId = (int) $_POST['book_id'];
+  
+  $stmt = $pdo->prepare(
     "SELECT COUNT(*) as c FROM loans l 
      JOIN book_copies bc ON bc.copy_id = l.copy_id
      WHERE bc.book_id = ? AND l.return_date IS NULL"
@@ -64,24 +122,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_book'])) {
   $result = $stmt->fetch();
 
   if ($result['c'] > 0) {
-    $error = 'Cannot remove this title - one or more copies are currently on loan.';
+    $_SESSION['flash_error'] = 'Cannot remove this title — one or more copies are currently on loan.';
   } else {
-    $stmt = $pdo->prepare("DELETE FROM books WHERE book_id = ?");
+    $stmt = $pdo->prepare(
+      "SELECT COUNT(*) as c FROM loans l
+       JOIN book_copies bc ON bc.copy_id = l.copy_id
+       WHERE bc.book_id = ?"
+    );
     $stmt->execute([$bookId]);
-    $success = 'Book removed from the catalog.';
+    $loanHistory = $stmt->fetch()['c'];
+
+    if ($loanHistory > 0) {
+      $_SESSION['flash_error'] = 'Cannot hard-delete this title because it has past loan history.';
+    } else {
+      $stmt = $pdo->prepare("DELETE FROM books WHERE book_id = ?");
+      $stmt->execute([$bookId]);
+      $_SESSION['flash_success'] = 'Book removed from the catalog.';
+    }
   }
+  header('Location: ' . $_SERVER['PHP_SELF']);
+  exit;
 }
 
-// Fetch all books with copy counts 
+// --- Fetch all books with ACTIVE (non-removed) copy counts ---
 $books = $pdo->query(
-  "SELECT b.*, COUNT(bc.copy_id) AS total_copies,
-  SUM(CASE WHEN bc.status = 'available' THEN 1 ELSE 0 END) AS available_copies
-  FROM books b 
-  LEFT JOIN book_copies bc ON bc.book_id = b.book_id
-  GROUP BY b.book_id ORDER BY b.title ASC"
+  "SELECT b.*, 
+          COUNT(CASE WHEN bc.status IN ('available', 'on_loan') THEN 1 END) AS total_copies,
+          SUM(CASE WHEN bc.status = 'available' THEN 1 ELSE 0 END) AS available_copies
+   FROM books b 
+   LEFT JOIN book_copies bc ON bc.book_id = b.book_id
+   GROUP BY b.book_id 
+   ORDER BY b.title ASC"
 )->fetchAll();
 
-// View specific book copies
+// --- Fetch data for "Manage Copies" (view) ---
 $viewId = isset($_GET['view']) ? (int) $_GET['view'] : null;
 $copies = [];
 $viewBook = null;
@@ -90,9 +164,23 @@ if ($viewId) {
   $stmt->execute([$viewId]);
   $viewBook = $stmt->fetch();
 
-  $stmt = $pdo->prepare("SELECT * FROM book_copies WHERE book_id = ? ORDER BY copy_id ASC");
+  // ONLY fetch active copies (available or on_loan), completely hide 'removed'
+  $stmt = $pdo->prepare(
+    "SELECT * FROM book_copies 
+     WHERE book_id = ? AND status IN ('available', 'on_loan') 
+     ORDER BY copy_id ASC"
+  );
   $stmt->execute([$viewId]);
   $copies = $stmt->fetchAll();
+}
+
+// --- Fetch data for "Edit Book" (edit) ---
+$editId = isset($_GET['edit']) ? (int) $_GET['edit'] : null;
+$editBook = null;
+if ($editId) {
+  $stmt = $pdo->prepare("SELECT * FROM books WHERE book_id = ?");
+  $stmt->execute([$editId]);
+  $editBook = $stmt->fetch();
 }
 
 ?>
@@ -191,14 +279,14 @@ if ($viewId) {
 
       <!-- Display Messages -->
       <?php if ($error): ?>
-        <div class="alert alert-danger alert-dismissible fade show">
-          <?= h($error) ?>
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i> <?= h($error) ?>
           <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
       <?php endif; ?>
       <?php if ($success): ?>
-        <div class="alert alert-success alert-dismissible fade show">
-          <?= h($success) ?>
+        <div class="alert alert-success alert-dismissible fade show shadow-sm">
+          <i class="bi bi-check-circle-fill me-2"></i> <?= h($success) ?>
           <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
       <?php endif; ?>
@@ -217,8 +305,6 @@ if ($viewId) {
         </div>
 
         <form class="needs-validation" method="post" action="" novalidate>
-
-          <!-- Row 1: Title -->
           <div class="form-floating mb-3">
             <input type="text" name="title" class="form-control" id="bookTitle" placeholder="Book Title" required>
             <label for="bookTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span
@@ -226,7 +312,6 @@ if ($viewId) {
             <div class="invalid-feedback">Please enter the book title.</div>
           </div>
 
-          <!-- Row 2: Author & ISBN Side-by-Side -->
           <div class="row g-3 mb-3">
             <div class="col-md-6">
               <div class="form-floating">
@@ -247,11 +332,9 @@ if ($viewId) {
             </div>
           </div>
 
-          <!-- Row 3: Category (Searchable Input) -->
           <div class="row g-3 mb-3">
             <div class="col-md-6">
               <div class="form-floating">
-                <!-- Using a datalist allows users to TYPE to search instead of clicking a long dropdown -->
                 <input class="form-control" list="categoryOptions" id="bookCategory" name="category"
                   placeholder="Type to search category..." required>
                 <label for="bookCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span
@@ -293,7 +376,6 @@ if ($viewId) {
               </div>
             </div>
 
-            <!-- Row 3: Publisher -->
             <div class="col-md-6">
               <div class="form-floating">
                 <input type="text" name="publisher" class="form-control" id="bookPublisher" placeholder="Book Publisher"
@@ -305,7 +387,6 @@ if ($viewId) {
             </div>
           </div>
 
-          <!-- Submit Button -->
           <div class="d-flex justify-content-end mt-4">
             <button class="btn btn-issue px-5 py-2 fs-5 rounded-pill" type="submit" name="add_book">
               <i class="bi bi-check-circle me-2"></i> Save Book
@@ -348,6 +429,9 @@ if ($viewId) {
                   </td>
                   <td class="text-center">
                     <div class="btn-group" role="group" aria-label="Book Actions">
+                      <a href="?edit=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil"></i> Edit
+                      </a>
                       <a href="?view=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-gear"></i> Add Copy
                       </a>
@@ -355,7 +439,6 @@ if ($viewId) {
                         onsubmit="return confirm('Remove this title from the catalog?');">
                         <input type="hidden" name="delete_book" value="1">
                         <input type="hidden" name="book_id" value="<?= (int) $b['book_id'] ?>">
-                        <!-- Note: Removed btn-outline-danger and used btn-outline-primary so they match, or you can keep danger -->
                         <button type="submit" class="btn btn-sm btn-outline-danger">
                           <i class="bi bi-trash"></i> Remove
                         </button>
@@ -369,12 +452,79 @@ if ($viewId) {
         </div>
       </div>
 
-      <!-- Card 3: Manage Copies -->
+      <!-- Card 3: Edit Book Form -->
+      <?php if ($editBook): ?>
+        <div class="custom-card">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0" style="color: #1f3f35;">Edit Book Details</h2>
+            <a href="AdminAddBooks.php" class="btn btn-sm btn-outline-secondary">Cancel</a>
+          </div>
+
+          <form method="post" action="" class="needs-validation" novalidate>
+            <input type="hidden" name="book_id" value="<?= (int) $editBook['book_id'] ?>">
+
+            <div class="form-floating mb-3">
+              <input type="text" name="title" class="form-control" id="editTitle"
+                value="<?= h($editBook['title']) ?>" required>
+              <label for="editTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span
+                  class="text-danger">*</span></label>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <div class="form-floating">
+                  <input type="text" name="author" class="form-control" id="editAuthor"
+                    value="<?= h($editBook['author']) ?>" required>
+                  <label for="editAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span
+                      class="text-danger">*</span></label>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-floating">
+                  <input type="text" name="isbn" class="form-control" id="editIsbn"
+                    value="<?= h($editBook['isbn']) ?>" required>
+                  <label for="editIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span
+                      class="text-danger">*</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+              <div class="col-md-6">
+                <div class="form-floating">
+                  <input class="form-control" list="categoryOptions" id="editCategory" name="category"
+                    value="<?= h($editBook['category']) ?>" placeholder="Type to search category..." required>
+                  <label for="editCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span
+                      class="text-danger">*</span></label>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-floating">
+                  <input type="text" name="publisher" class="form-control" id="editPublisher"
+                    value="<?= h($editBook['publisher']) ?>" required>
+                  <label for="editPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span
+                      class="text-danger">*</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-end mt-4">
+              <button class="btn btn-issue px-5 py-2 fs-5 rounded-pill" type="submit" name="update_book">
+                <i class="bi bi-save me-2"></i> Update Book
+              </button>
+            </div>
+          </form>
+        </div>
+      <?php endif; ?>
+
+      <!-- Card 4: Manage Copies -->
       <?php if ($viewBook): ?>
         <div class="custom-card">
-          <h2 class="fw-bold mb-4" style="color: #1f3f35;">Copies of "<?= h($viewBook['title']) ?>"</h2>
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0" style="color: #1f3f35;">Copies of "<?= h($viewBook['title']) ?>"</h2>
+            <a href="AdminAddBooks.php" class="btn btn-sm btn-outline-secondary">Close</a>
+          </div>
 
-          <!-- Form to add a copy -->
           <form method="post" class="mb-4 p-3 bg-light rounded border">
             <input type="hidden" name="add_copy" value="1">
             <input type="hidden" name="book_id" value="<?= (int) $viewBook['book_id'] ?>">
@@ -390,28 +540,38 @@ if ($viewId) {
             </div>
           </form>
 
-          <!-- Display copies and QR codes -->
           <?php if (empty($copies)): ?>
-            <p class="text-muted">No copies yet for this title.</p>
+            <div class="alert alert-warning mb-0">
+              <i class="bi bi-exclamation-triangle me-2"></i> No active copies for this title.
+            </div>
           <?php else: ?>
             <div class="d-flex flex-wrap gap-4">
               <?php foreach ($copies as $i => $c): ?>
-                <div class="card text-center shadow-sm" style="width: 160px;">
-                  <div class="card-body p-2">
-                    <!-- The div where the QR code will be drawn -->
+                <div class="card text-center shadow-sm" style="width: 180px;">
+                  <div class="card-body p-2 d-flex flex-column align-items-center">
                     <div id="copy-qr-<?= $i ?>" class="d-flex justify-content-center mb-2"></div>
                     <p class="mb-1 font-monospace" style="font-size:12px;"><?= h($c['qr_code']) ?></p>
 
-                    <!-- Badge for status -->
-                    <span class="badge <?= $c['status'] === 'available' ? 'bg-success' : 'bg-warning text-dark' ?>">
-                      <?= h($c['status']) ?>
-                    </span>
+                    <!-- FIXED: Clear Available / On Loan badge -->
+                    <?php if ($c['status'] === 'available'): ?>
+                      <span class="badge bg-success mb-2">Available</span>
+                    <?php else: ?>
+                      <span class="badge bg-warning text-dark mb-2">On Loan</span>
+                    <?php endif; ?>
+
+                    <form method="post" onsubmit="return confirm('Remove this book copy? Its QR code will be deactivated.');">
+                      <input type="hidden" name="delete_copy" value="1">
+                      <input type="hidden" name="copy_id" value="<?= (int)$c['copy_id'] ?>">
+                      <input type="hidden" name="book_id" value="<?= (int)$viewBook['book_id'] ?>">
+                      <button type="submit" class="btn btn-sm btn-outline-danger w-100">
+                        <i class="bi bi-trash"></i> Remove Copy
+                      </button>
+                    </form>
                   </div>
                 </div>
               <?php endforeach; ?>
             </div>
 
-            <!-- QR Code Library and Script -->
             <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
             <script>
               <?php foreach ($copies as $i => $c): ?>
@@ -441,82 +601,12 @@ if ($viewId) {
 
   <!-- Bootstrap Form Validation Script -->
   <script>
-      (function () {
-        'use strict'
-        var forms = document.querySelectorAll('.needs-validation')
-        Array.prototype.slice.call(forms)
-          .forEach(function (form) {
-            form.addEventListener('submit', function (event) {
-              if (!form.checkValidity()) {
-                event.preventDefault()
-                event.stopPropagation()
-              }
-              form.classList.add('was-validated')
-            }, false)
-          })
-      })()
-    // 1. Function to handle when a user clicks a category
-    function selectCategory(element) {
-      const categoryName = element.textContent;
-
-      // Update the button text
-      document.getElementById('selectedCategoryText').textContent = categoryName;
-
-      // Update the hidden input that PHP will read
-      const hiddenInput = document.getElementById('bookCategory');
-      hiddenInput.value = categoryName;
-
-      // Remove the red error border if it was there
-      hiddenInput.classList.remove('is-invalid');
-      hiddenInput.classList.add('is-valid');
-
-      // Close the dropdown (Bootstrap 5 way)
-      const dropdown = bootstrap.Dropdown.getInstance(document.getElementById('categoryDropdownBtn'));
-      if (dropdown) dropdown.hide();
-    }
-
-    // 2. Function to filter the list when typing in the search bar
-    function filterCategories() {
-      const searchInput = document.getElementById('categorySearch').value.toLowerCase();
-      const listItems = document.querySelectorAll('#categoryList li');
-
-      listItems.forEach(item => {
-        const text = item.textContent.toLowerCase();
-        if (text.includes(searchInput)) {
-          item.style.display = 'block';
-        } else {
-          item.style.display = 'none';
-        }
-      });
-    }
-
-    // 3. Prevent the dropdown from closing when clicking inside the search box
-    document.addEventListener('DOMContentLoaded', function () {
-      const searchInput = document.getElementById('categorySearch');
-      const dropdownMenu = document.querySelector('.dropdown-menu');
-
-      // Stop clicks on the menu from closing it
-      dropdownMenu.addEventListener('click', function (e) {
-        e.stopPropagation();
-      });
-    });
-
-    // 4. Bootstrap Form Validation Fix for Hidden Input
-    // Because the input is hidden, Bootstrap might not validate it automatically.
     (function () {
       'use strict'
       var forms = document.querySelectorAll('.needs-validation')
       Array.prototype.slice.call(forms)
         .forEach(function (form) {
           form.addEventListener('submit', function (event) {
-            const hiddenCategory = document.getElementById('bookCategory');
-
-            if (hiddenCategory.value === '') {
-              event.preventDefault();
-              event.stopPropagation();
-              hiddenCategory.classList.add('is-invalid'); // Show error
-            }
-
             if (!form.checkValidity()) {
               event.preventDefault()
               event.stopPropagation()
@@ -525,7 +615,6 @@ if ($viewId) {
           }, false)
         })
     })();
-
   </script>
 </body>
 

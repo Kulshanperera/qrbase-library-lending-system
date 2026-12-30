@@ -46,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Please fill in your name, email, and a password.';
     } elseif (!filter_var($previousFormData['email'], FILTER_VALIDATE_EMAIL)) {
         $error = 'Please enter a valid email address.';
+    } elseif (!preg_match('/^(0\d{9}|\d{9})$/', $previousFormData['phone_number'])) {
+        $error = 'Phone number must be 10 digits starting with 0, or 9 digits without the leading 0.';
     } elseif (!in_array($previousFormData['role'], array('student', 'teacher'), true)) {
         $error = 'Please choose a valid member type.';
     } elseif (strlen($password) < 6) {
@@ -209,8 +211,15 @@ $pageTitle = 'Register';
               <div class="input-group has-validation">
                 <span class="input-group-text">0</span>
                 <input type="tel" name="phone_number" class="form-control" id="validationCustomPhone"
-                  value="<?= h($previousFormData['phone_number']) ?>" required>
-                <div class="invalid-feedback">Please Enter a Valid Mobile Number</div>
+                  value="<?= h($previousFormData['phone_number']) ?>"
+                  pattern="^(0\d{9}|\d{9})$"
+                  inputmode="numeric"
+                  maxlength="10"
+                  title="Enter 10 digits starting with 0, or 9 digits without the leading 0"
+                  required>
+                <div class="invalid-feedback">
+                  Phone number must be 10 digits starting with 0, or 9 digits without the leading 0.
+                </div>
               </div>
             </div>
           </div>
