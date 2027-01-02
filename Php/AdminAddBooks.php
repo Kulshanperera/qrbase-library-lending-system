@@ -29,6 +29,17 @@ if (isset($_SESSION['flash_success'])) {
   unset($_SESSION['flash_success']);
 }
 
+// --- 6. Handle AJAX One-Time QR Download Tracking ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mark_qr_downloaded'])) {
+  $copyId = (int) ($_POST['copy_id'] ?? 0);
+  
+  $stmt = $pdo->prepare("UPDATE book_copies SET qr_downloaded = 1 WHERE copy_id = ? AND qr_downloaded = 0");
+  $stmt->execute([$copyId]);
+  
+  echo json_encode(['status' => 'success']);
+  exit;
+}
+
 // --- 1. Add a new book ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
   $title = trim($_POST['title'] ?? '');
@@ -77,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_copy'])) {
   $bookId = (int) $_POST['book_id'];
   $qr = generateUniqueToken('BK-');
 
-  $stmt = $pdo->prepare("INSERT INTO book_copies (book_id, qr_code, status) VALUES (?, ?, 'available')");
+  $stmt = $pdo->prepare("INSERT INTO book_copies (book_id, qr_code, status, qr_downloaded) VALUES (?, ?, 'available', 0)");
   $stmt->execute([$bookId, $qr]);
   $_SESSION['flash_success'] = 'New copy added with QR code ' . $qr . '.';
   header('Location: ' . $_SERVER['PHP_SELF'] . '?view=' . $bookId);
@@ -550,9 +561,14 @@ if ($editId) {
           <?php else: ?>
             <div class="d-flex flex-wrap gap-4">
               <?php foreach ($copies as $i => $c): ?>
-                <div class="card text-center shadow-sm" style="width: 180px;">
-                  <div class="card-body p-2 d-flex flex-column align-items-center">
-                    <div id="copy-qr-<?= $i ?>" class="d-flex justify-content-center mb-2"></div>
+                <div class="card text-center shadow-sm" style="width: 190px; background: #ffffff;">
+                  <div class="card-body p-3 d-flex flex-column align-items-center">
+                    
+                    <!-- White background wrapper around the QR code -->
+                    <div class="bg-white p-2 rounded border mb-2">
+                      <div id="copy-qr-<?= $i ?>" class="d-flex justify-content-center"></div>
+                    </div>
+
                     <p class="mb-1 font-monospace" style="font-size:12px;"><?= h($c['qr_code']) ?></p>
 
                     <?php if ($c['status'] === 'available'): ?>
@@ -560,6 +576,18 @@ if ($editId) {
                     <?php else: ?>
                       <span class="badge bg-warning text-dark mb-2">On Loan</span>
                     <?php endif; ?>
+
+                    <!-- One-Time Download QR Button -->
+                    <button type="button" 
+                      class="btn btn-sm btn-outline-success w-100 mb-2 download-qr-btn"
+                      id="dl-btn-<?= (int)$c['copy_id'] ?>"
+                      data-copy-id="<?= (int)$c['copy_id'] ?>"
+                      data-qr-id="copy-qr-<?= $i ?>"
+                      data-token="<?= h($c['qr_code']) ?>"
+                      <?= !empty($c['qr_downloaded']) ? 'disabled' : '' ?>>
+                      <i class="bi bi-download me-1"></i>
+                      <?= !empty($c['qr_downloaded']) ? 'Downloaded' : 'Download QR' ?>
+                    </button>
 
                     <form method="post" onsubmit="return confirm('Remove this book copy? Its QR code will be deactivated.');">
                       <input type="hidden" name="delete_copy" value="1">
@@ -576,15 +604,88 @@ if ($editId) {
 
             <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
             <script>
+              // 1. Draw QR codes on page
               <?php foreach ($copies as $i => $c): ?>
                 new QRCode(document.getElementById("copy-qr-<?= $i ?>"), {
                   text: "<?= h($c['qr_code']) ?>",
                   width: 120,
-                  height: 120
+                  height: 120,
+                  colorDark : "#000000",
+                  colorLight : "#ffffff"
                 });
               <?php endforeach; ?>
+
+              // 2. Handle One-Time QR Download with Solid White Background
+              document.querySelectorAll('.download-qr-btn').forEach(button => {
+                button.addEventListener('click', function () {
+                  const copyId = this.getAttribute('data-copy-id');
+                  const qrId = this.getAttribute('data-qr-id');
+                  const token = this.getAttribute('data-token');
+                  const qrContainer = document.getElementById(qrId);
+
+                  const sourceCanvas = qrContainer.querySelector('canvas');
+                  const sourceImg = qrContainer.querySelector('img');
+
+                  if (!sourceCanvas && !sourceImg) {
+                    alert('QR Code image not ready yet.');
+                    return;
+                  }
+
+                  // Create a temporary canvas with a solid white background + padding
+                  const padding = 20;
+                  const qrSize = 120;
+                  const finalSize = qrSize + (padding * 2);
+
+                  const tempCanvas = document.createElement('canvas');
+                  tempCanvas.width = finalSize;
+                  tempCanvas.height = finalSize;
+                  const ctx = tempCanvas.getContext('2d');
+
+                  // Fill solid white background
+                  ctx.fillStyle = '#ffffff';
+                  ctx.fillRect(0, 0, finalSize, finalSize);
+
+                  // Draw the QR code centered on the white canvas
+                  if (sourceCanvas) {
+                    ctx.drawImage(sourceCanvas, padding, padding, qrSize, qrSize);
+                    triggerDownload(tempCanvas.toDataURL('image/png'), token, this, copyId);
+                  } else if (sourceImg) {
+                    const img = new Image();
+                    img.onload = function () {
+                      ctx.drawImage(img, padding, padding, qrSize, qrSize);
+                      triggerDownload(tempCanvas.toDataURL('image/png'), token, button, copyId);
+                    };
+                    img.src = sourceImg.src;
+                  }
+                });
+              });
+
+              function triggerDownload(dataUrl, token, btnElement, copyId) {
+                const link = document.createElement('a');
+                link.href = dataUrl;
+                link.download = 'QR_' + token + '.png';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                // Disable button permanently
+                btnElement.disabled = true;
+                btnElement.classList.remove('btn-outline-success');
+                btnElement.classList.add('btn-secondary');
+                btnElement.innerHTML = '<i class="bi bi-check-circle me-1"></i> Downloaded';
+
+                // Update DB
+                const formData = new FormData();
+                formData.append('mark_qr_downloaded', '1');
+                formData.append('copy_id', copyId);
+
+                fetch(window.location.href, {
+                  method: 'POST',
+                  body: formData
+                });
+              }
             </script>
-            <p class="text-muted mt-3" style="font-size:13px;">Print this page to produce physical QR labels for each copy.</p>
+            <p class="text-muted mt-3" style="font-size:13px;">Each QR code can only be downloaded once with a printable white background.</p>
           <?php endif; ?>
         </div>
       <?php endif; ?>

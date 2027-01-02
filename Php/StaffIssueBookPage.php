@@ -226,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <label for="book_qr" class="col-sm-4 col-form-label fw-bold">Enter Book QR data</label>
             <div class="col-sm-8">
               <div class="input-group">
-                <!-- FIXED: Added name="book_qr" and value="" -->
+                <! Added name="book_qr" and value="" -->
                 <input type="text" class="form-control" id="book_qr" name="book_qr" value="<?= h($bookQr) ?>" placeholder="Scan or enter book ID" required>
                 <button class="btn btn-issue" type="button" onclick="startCamera('book_qr')">
                   <i class="bi bi-qr-code-scan me-1"></i> Scan QR
