@@ -1,7 +1,7 @@
 <?php
 // Start session to check if user is logged in
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
+  session_start();
 }
 
 require_once __DIR__ . '/db.php';
@@ -15,20 +15,31 @@ $pageTitle = 'Home';
 // Fetch user details if logged in
 $user = null;
 if ($isLoggedIn) {
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE user_id = ?");
-    $stmt->execute([currentUserId()]);
-    $user = $stmt->fetch();
+  $stmt = $pdo->prepare("SELECT * FROM users WHERE user_id = ?");
+  $stmt->execute([currentUserId()]);
+  $user = $stmt->fetch();
+
+  // FIX: If the user record no longer exists in the database, treat as logged out
+  if (!$user) {
+    $isLoggedIn = false;
+    $role = '';
+  }
 }
 
 // Helper: dashboard URL based on role
-function getDashboardLink($baseUrl, $role) {
-    switch ($role) {
-        case 'admin':   return $baseUrl . '/AdminLoggedInPage.php';
-        case 'staff':   return $baseUrl . '/StaffLoggedInPage.php';
-        case 'teacher':
-        case 'student': return $baseUrl . '/UserLoggedInPage.php';
-        default:        return $baseUrl . '/LoginPage.php';
-    }
+function getDashboardLink($baseUrl, $role)
+{
+  switch ($role) {
+    case 'admin':
+      return $baseUrl . '/AdminLoggedInPage.php';
+    case 'staff':
+      return $baseUrl . '/StaffLoggedInPage.php';
+    case 'teacher':
+    case 'student':
+      return $baseUrl . '/UserLoggedInPage.php';
+    default:
+      return $baseUrl . '/LoginPage.php';
+  }
 }
 $dashboardUrl = getDashboardLink($baseUrl, $role);
 ?>
@@ -44,6 +55,7 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
   <!-- Bootstrap CSS -->
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="../css/theme.css">
   
   <style>
     body {
@@ -121,7 +133,7 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
 
       <div class="collapse navbar-collapse" id="mainNavbar">
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-lg-center">
-          
+
           <!-- Only Home and Dashboard in the main top menu -->
           <li class="nav-item">
             <a class="nav-link active" aria-current="page" href="<?= h($baseUrl) ?>/HomePage.php">Home</a>
@@ -160,16 +172,18 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
 
   <!-- ================= MAIN CONTENT ================= -->
   <main class="container mt-4">
-    
+
     <?php if (!$isLoggedIn): ?>
       <!-- ========================================== -->
       <!-- VIEW 1: NOT LOGGED IN (Landing Page)       -->
       <!-- ========================================== -->
       <div class="hero-section">
         <h1 class="display-4 fw-bold mb-3">Welcome to <?= h(SITE_NAME) ?></h1>
-        <p class="lead mb-4">Your gateway to a world of knowledge. Discover, borrow, and manage books all in one place.</p>
+        <p class="lead mb-4">Your gateway to a world of knowledge. Discover, borrow, and manage books all in one
+          place.</p>
         <div class="d-flex justify-content-center gap-3">
-          <a href="<?= h($baseUrl) ?>/LoginPage.php" class="btn btn-light btn-lg px-4 text-success fw-bold">Get Started</a>
+          <a href="<?= h($baseUrl) ?>/LoginPage.php" class="btn btn-light btn-lg px-4 text-success fw-bold">Get
+            Started</a>
         </div>
       </div>
 
@@ -183,21 +197,24 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
           <div class="custom-card text-center">
             <i class="bi bi-search feature-icon"></i>
             <h4 class="fw-bold">Search & Discover</h4>
-            <p class="text-muted">Browse our extensive catalog of books by title, author, or category to find your next great read.</p>
+            <p class="text-muted">Browse our extensive catalog of books by title, author, or category to find your next
+              great read.</p>
           </div>
         </div>
         <div class="col-md-4">
           <div class="custom-card text-center">
             <i class="bi bi-qr-code-scan feature-icon"></i>
             <h4 class="fw-bold">Fast QR Checkout</h4>
-            <p class="text-muted">Use your personal QR code to instantly borrow books at the circulation desk. No more waiting in long lines.</p>
+            <p class="text-muted">Use your personal QR code to instantly borrow books at the circulation desk. No more
+              waiting in long lines.</p>
           </div>
         </div>
         <div class="col-md-4">
           <div class="custom-card text-center">
             <i class="bi bi-clock-history feature-icon"></i>
             <h4 class="fw-bold">Track Your History</h4>
-            <p class="text-muted">View your currently borrowed books, check due dates, and review your complete reading history.</p>
+            <p class="text-muted">View your currently borrowed books, check due dates, and review your complete reading
+              history.</p>
           </div>
         </div>
       </div>
@@ -207,7 +224,8 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
       <!-- VIEW 2: LOGGED IN (Role-Based Dashboard)   -->
       <!-- ========================================== -->
 
-      <div class="alert alert-success d-flex align-items-center mb-4 shadow-sm border-0" style="background-color: #e8f5e9;">
+      <div class="alert alert-success d-flex align-items-center mb-4 shadow-sm border-0"
+        style="background-color: #e8f5e9;">
         <i class="bi bi-person-circle fs-1 me-3 text-success"></i>
         <div>
           <h3 class="alert-heading fw-bold mb-1" style="color: #1f3f35;">Welcome back, <?= h($user['full_name']) ?>!</h3>
@@ -233,9 +251,9 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
             <div class="custom-card">
               <h4 class="fw-bold mb-3" style="color: #1f3f35;">Quick Info</h4>
               <p class="text-muted">
-                <?= $role === 'admin' 
-                  ? 'Use your Admin Dashboard to manage catalog books, staff accounts, and system reports.' 
-                  : 'Use your Staff Dashboard to issue, return, renew books, and send overdue notifications.' ?>
+        <?= $role === 'admin'
+          ? 'Use your Admin Dashboard to manage catalog books, staff accounts, and system reports.'
+          : 'Use your Staff Dashboard to issue, return, renew books, and send overdue notifications.' ?>
               </p>
             </div>
           </div>
@@ -247,12 +265,12 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
           <div class="col-lg-4">
             <div class="custom-card">
               <h4 class="fw-bold mb-4" style="color: #1f3f35;">Your Details</h4>
-              
+
               <div class="mb-3">
                 <label class="text-muted small fw-bold text-uppercase">Full Name</label>
                 <p class="fw-semibold fs-5"><?= h($user['full_name']) ?></p>
               </div>
-              
+
               <div class="mb-3">
                 <label class="text-muted small fw-bold text-uppercase">Email Address</label>
                 <p class="fw-semibold"><?= h($user['email']) ?></p>
@@ -277,12 +295,13 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
           <div class="col-lg-8">
             <div class="custom-card">
               <h4 class="fw-bold mb-4" style="color: #1f3f35;">How to Borrow a Book</h4>
-              
+
               <div class="d-flex mb-4">
                 <div class="step-circle me-3 flex-shrink-0">1</div>
                 <div>
                   <h5 class="fw-bold mb-1">Find a Book</h5>
-                  <p class="text-muted mb-0">Search our catalog to find the book you want to read. Check if it is currently available.</p>
+                  <p class="text-muted mb-0">Search our catalog to find the book you want to read. Check if it is currently
+                    available.</p>
                 </div>
               </div>
 
@@ -298,7 +317,8 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
                 <div class="step-circle me-3 flex-shrink-0">3</div>
                 <div>
                   <h5 class="fw-bold mb-1">Show Your QR Code</h5>
-                  <p class="text-muted mb-0">Show your digital Member QR Code to the library staff. They will scan it along with the book.</p>
+                  <p class="text-muted mb-0">Show your digital Member QR Code to the library staff. They will scan it along
+                    with the book.</p>
                 </div>
               </div>
 
@@ -306,12 +326,13 @@ $dashboardUrl = getDashboardLink($baseUrl, $role);
                 <div class="step-circle me-3 flex-shrink-0">4</div>
                 <div>
                   <h5 class="fw-bold mb-1">Enjoy!</h5>
-                  <p class="text-muted mb-0">The book is now registered to your account. Remember to return or renew it before the due date!</p>
+                  <p class="text-muted mb-0">The book is now registered to your account. Remember to return or renew it
+                    before the due date!</p>
                 </div>
               </div>
 
               <hr class="my-4">
-              
+
               <div class="text-center">
                 <a href="<?= h($dashboardUrl) ?>" class="btn btn-outline-success px-4">
                   <i class="bi bi-qr-code me-2"></i> View My QR Code

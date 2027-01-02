@@ -18,11 +18,11 @@ $success = '';
 
 // --- 1. Handle "Send Overdue Notices" Button Click ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notices'])) {
-    $today = date('Y-m-d');
-    
-    // Find overdue loans that haven't been notified today
-    $stmt = $pdo->prepare(
-        "SELECT l.loan_id, l.due_date, b.title, u.full_name, u.email
+  $today = date('Y-m-d');
+
+  // Find overdue loans that haven't been notified today
+  $stmt = $pdo->prepare(
+    "SELECT l.loan_id, l.due_date, b.title, u.full_name, u.email
          FROM loans l
          JOIN book_copies bc ON bc.copy_id = l.copy_id
          JOIN books b ON b.book_id = bc.book_id
@@ -31,34 +31,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notices'])) {
          AND l.loan_id NOT IN (
              SELECT loan_id FROM notifications WHERE sent_date = ? AND type = 'overdue'
          )"
+  );
+  $stmt->execute([$today, $today]);
+  $overdueLoans = $stmt->fetchAll();
+
+  $sentCount = 0;
+
+  foreach ($overdueLoans as $loan) {
+    // Call the function from function.php
+    $emailSent = sendOverdueEmail($loan['email'], $loan['full_name'], $loan['title'], $loan['due_date']);
+
+    // Log the notification
+    $status = $emailSent ? 'sent' : 'failed';
+
+    $stmt = $pdo->prepare(
+      "INSERT INTO notifications (loan_id, sent_date, type, status) VALUES (?, ?, 'overdue', ?)"
     );
-    $stmt->execute([$today, $today]);
-    $overdueLoans = $stmt->fetchAll();
+    $stmt->execute([$loan['loan_id'], $today, $status]);
 
-    $sentCount = 0;
-    
-    foreach ($overdueLoans as $loan) {
-        // Call the function from function.php
-        $emailSent = sendOverdueEmail($loan['email'], $loan['full_name'], $loan['title'], $loan['due_date']);
-
-        // Log the notification
-        $status = $emailSent ? 'sent' : 'failed';
-        
-        $stmt = $pdo->prepare(
-            "INSERT INTO notifications (loan_id, sent_date, type, status) VALUES (?, ?, 'overdue', ?)"
-        );
-        $stmt->execute([$loan['loan_id'], $today, $status]);
-
-        if ($emailSent) {
-            $sentCount++;
-        }
+    if ($emailSent) {
+      $sentCount++;
     }
+  }
 
-    if (count($overdueLoans) === 0) {
-        $success = "No new overdue notices to send today. (All members have already been notified).";
-    } else {
-        $success = "Successfully sent $sentCount email notification(s) out of " . count($overdueLoans) . " overdue loan(s).";
-    }
+  if (count($overdueLoans) === 0) {
+    $success = "No new overdue notices to send today. (All members have already been notified).";
+  } else {
+    $success = "Successfully sent $sentCount email notification(s) out of " . count($overdueLoans) . " overdue loan(s).";
+  }
 }
 
 // --- 2. Fetch Active Loan Count ---
@@ -66,7 +66,7 @@ $countActive = $pdo->query("SELECT COUNT(*) AS c FROM loans WHERE return_date IS
 
 // --- 3. Fetch Overdue Loans for Display ---
 $stmt = $pdo->query(
-    "SELECT l.loan_id, l.due_date, b.title, u.full_name, u.email
+  "SELECT l.loan_id, l.due_date, b.title, u.full_name, u.email
      FROM loans l
      JOIN book_copies bc ON bc.copy_id = l.copy_id
      JOIN books b ON b.book_id = bc.book_id
@@ -88,12 +88,32 @@ $countOverdue = count($overdue);
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-  
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
-    body { background-color: #f3ebd9; color: #212529; }
-    .custom-card { background-color: #ffffff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 2rem; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
-    .btn-issue { background-color: #1f3f35; color: white; border: 1px solid #1f3f35; }
-    .btn-issue:hover { background-color: #152a23; color: white; }
+    body {
+      background-color: #f3ebd9;
+      color: #212529;
+    }
+
+    .custom-card {
+      background-color: #ffffff;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 2rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+    }
+
+    .btn-issue {
+      background-color: #1f3f35;
+      color: white;
+      border: 1px solid #1f3f35;
+    }
+
+    .btn-issue:hover {
+      background-color: #152a23;
+      color: white;
+    }
   </style>
 </head>
 
@@ -109,11 +129,16 @@ $countOverdue = count($overdue);
       </button>
       <div class="collapse navbar-collapse" id="mainNavbar">
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
-          <li class="nav-item"><a class="nav-link<?= isActive('StaffLoggedInPage.php') ? ' active' : '' ?>" href="<?= h($baseUrl) ?>/StaffLoggedInPage.php">Dashboard</a></li>
-          <li class="nav-item"><a class="nav-link<?= isActive('StaffReturnBookPage.php') ? ' active' : '' ?>" href="<?= h($baseUrl) ?>/StaffReturnBookPage.php">Return</a></li>
-          <li class="nav-item"><a class="nav-link<?= isActive('StaffRenewBookPage.php') ? ' active' : '' ?>" href="<?= h($baseUrl) ?>/StaffRenewBookPage.php">Renew</a></li>
-          <li class="nav-item ms-lg-3"><span class="navbar-text small">Signed in as <strong><?= h(currentName()) ?></strong> (<?= h($role) ?>)</span></li>
-          <li class="nav-item ms-lg-2"><a class="btn btn-outline-light btn-sm" href="<?= h($baseUrl) ?>/LogoutPage.php">Log out</a></li>
+          <li class="nav-item"><a class="nav-link<?= isActive('StaffLoggedInPage.php') ? ' active' : '' ?>"
+            href="<?= h($baseUrl) ?>/StaffLoggedInPage.php">Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link<?= isActive('StaffReturnBookPage.php') ? ' active' : '' ?>"
+            href="<?= h($baseUrl) ?>/StaffReturnBookPage.php">Return</a></li>
+          <li class="nav-item"><a class="nav-link<?= isActive('StaffRenewBookPage.php') ? ' active' : '' ?>"
+            href="<?= h($baseUrl) ?>/StaffRenewBookPage.php">Renew</a></li>
+          <li class="nav-item ms-lg-3"><span class="navbar-text small">Signed in as
+            <strong><?= h(currentName()) ?></strong> (<?= h($role) ?>)</span></li>
+          <li class="nav-item ms-lg-2"><a class="btn btn-outline-light btn-sm"
+            href="<?= h($baseUrl) ?>/LogoutPage.php">Log out</a></li>
         </ul>
       </div>
     </div>
@@ -132,8 +157,8 @@ $countOverdue = count($overdue);
       <div class="custom-card">
         <h1 class="fw-bold mb-3" style="color: #1f3f35;">Circulation desk</h1>
         <p class="mb-4" style="font-size: 1.1rem;">
-          <span class="fw-bold fs-4"><?= (int)$countActive ?></span> loan(s) currently active &middot; 
-          <span class="fw-bold fs-4 text-danger"><?= (int)$countOverdue ?></span> overdue
+          <span class="fw-bold fs-4"><?= (int) $countActive ?></span> loan(s) currently active &middot;
+          <span class="fw-bold fs-4 text-danger"><?= (int) $countOverdue ?></span> overdue
         </p>
         <div class="d-flex gap-2 flex-wrap">
           <a class="btn btn-issue px-4 py-2" href="StaffIssueBookPage.php">Issue a book</a>
@@ -145,7 +170,7 @@ $countOverdue = count($overdue);
       <div class="custom-card">
         <div class="d-flex justify-content-between align-items-center mb-4">
           <h3 class="fw-bold mb-0" style="color: #1f3f35;">Overdue Loans</h3>
-          
+
           <?php if ($countOverdue > 0): ?>
             <form method="post" class="m-0">
               <!-- This button triggers the PHP logic at the top of the page -->
@@ -155,7 +180,7 @@ $countOverdue = count($overdue);
             </form>
           <?php endif; ?>
         </div>
-        
+
         <?php if (empty($overdue)): ?>
           <div class="alert alert-success mb-0">
             <i class="bi bi-check-circle-fill me-2"></i> Nothing overdue right now. Great job!
@@ -172,14 +197,15 @@ $countOverdue = count($overdue);
                 </tr>
               </thead>
               <tbody>
-                <?php foreach ($overdue as $o): ?>
-                  <tr>
-                    <td class="fw-semibold"><?= h($o['title']) ?></td>
-                    <td><?= h($o['full_name']) ?><br><span class="text-muted" style="font-size: 12px;"><?= h($o['email']) ?></span></td>
-                    <td><?= formatDate($o['due_date']) ?></td>
-                    <td><span class="badge bg-danger"><?= daysOverdue($o['due_date']) ?> days</span></td>
-                  </tr>
-                <?php endforeach; ?>
+          <?php foreach ($overdue as $o): ?>
+            <tr>
+              <td class="fw-semibold"><?= h($o['title']) ?></td>
+              <td><?= h($o['full_name']) ?><br><span class="text-muted"
+                style="font-size: 12px;"><?= h($o['email']) ?></span></td>
+              <td><?= formatDate($o['due_date']) ?></td>
+              <td><span class="badge bg-danger"><?= daysOverdue($o['due_date']) ?> days</span></td>
+            </tr>
+          <?php endforeach; ?>
               </tbody>
             </table>
           </div>

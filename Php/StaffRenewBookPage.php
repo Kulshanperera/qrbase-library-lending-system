@@ -55,7 +55,8 @@ if ($memberQr !== '') {
     $error = $error ?: 'No member found for that QR code.';
   } else {
     $stmt = $pdo->prepare(
-      "SELECT l.*, b.title FROM loans l
+      "SELECT l.*, b.title, bc.qr_code AS copy_qr
+       FROM loans l
        JOIN book_copies bc ON bc.copy_id = l.copy_id
        JOIN books b ON b.book_id = bc.book_id
        WHERE l.member_id = ? AND l.return_date IS NULL
@@ -77,7 +78,7 @@ if ($memberQr !== '') {
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
     body {
       background-color: #f3ebd9;
@@ -120,6 +121,14 @@ if ($memberQr !== '') {
       margin: 0 auto;
       border-radius: 8px;
       overflow: hidden;
+    }
+
+    .qr-code-text {
+      font-family: monospace;
+      font-size: 0.85rem;
+      background: #f1f3f5;
+      padding: 2px 6px;
+      border-radius: 4px;
     }
   </style>
 </head>
@@ -241,6 +250,7 @@ if ($memberQr !== '') {
                 <thead class="table-light">
                   <tr>
                     <th>Title</th>
+                    <th>Book Copy QR</th>
                     <th>Due Date</th>
                     <th>Renewals</th>
                     <th class="text-center">Action</th>
@@ -250,6 +260,7 @@ if ($memberQr !== '') {
                   <?php foreach ($loans as $l): ?>
                     <tr>
                       <td class="fw-semibold"><?= h($l['title']) ?></td>
+                      <td><span class="qr-code-text"><?= h($l['copy_qr']) ?></span></td>
                       <td><?= formatDate($l['due_date']) ?></td>
                       <td><?= (int)$l['renewal_count'] ?> / <?= MAX_RENEWALS ?></td>
                       <td class="text-center">

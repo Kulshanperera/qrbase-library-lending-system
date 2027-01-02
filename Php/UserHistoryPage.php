@@ -36,6 +36,7 @@ $loans = $stmt->fetchAll();
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
     body {
       background-color: #f3ebd9;
@@ -115,26 +116,26 @@ $loans = $stmt->fetchAll();
                 </tr>
               </thead>
               <tbody>
-                <?php foreach ($loans as $l): ?>
-                  <tr>
-                    <td><?= h($l['title']) ?></td>
-                    <td><?= formatDate($l['checkout_date']) ?></td>
-                    <td><?= formatDate($l['due_date']) ?></td>
-                    <td>
-                      <?php if ($l['return_date']): ?>
-                        <?= formatDate($l['return_date']) ?>
-                      <?php else: ?>
-                        <?php if (isOverdue($l['due_date'])): ?>
-                          <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Overdue</span>
-                        <?php else: ?>
-                          <!-- Changed text here -->
-                          <span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Not Returned Yet</span>
-                        <?php endif; ?>
-                      <?php endif; ?>
-                    </td>
-                    <td><?= (int) $l['renewal_count'] ?></td>
-                  </tr>
-                <?php endforeach; ?>
+          <?php foreach ($loans as $l): ?>
+            <tr>
+              <td><?= h($l['title']) ?></td>
+              <td><?= formatDate($l['checkout_date']) ?></td>
+              <td><?= formatDate($l['due_date']) ?></td>
+              <td>
+            <?php if ($l['return_date']): ?>
+              <?= formatDate($l['return_date']) ?>
+            <?php else: ?>
+              <?php if (isOverdue($l['due_date'])): ?>
+                <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Overdue</span>
+              <?php else: ?>
+                <!-- Changed text here -->
+                <span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Not Returned Yet</span>
+              <?php endif; ?>
+            <?php endif; ?>
+              </td>
+              <td><?= (int) $l['renewal_count'] ?></td>
+            </tr>
+          <?php endforeach; ?>
               </tbody>
             </table>
           </div>

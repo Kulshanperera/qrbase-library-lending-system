@@ -9,7 +9,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 
 // --- Already logged in? Bounce to their dashboard ---
 if (isLoggedIn()) {
-    redirectToDashboard(currentRole());
+  redirectToDashboard(currentRole());
 }
 
 
@@ -45,9 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $upd->execute(array($newHash, $user['user_id']));
       }
 
-            // One line. The switch lives in function.php.
-            redirectToDashboard($user['role']);
-            // redirectToDashboard() calls exit internally
+      // One line. The switch lives in function.php.
+      redirectToDashboard($user['role']);
+      // redirectToDashboard() calls exit internally
 
     }
   }
@@ -64,6 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
     body {
       background-color: #f3ebd9;
@@ -120,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <?php if ($error !== ''): ?>
           <div class="alert alert-danger" role="alert">
-            <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
+          <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
           </div>
         <?php endif; ?>
 
@@ -154,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
           <div class="col-12">
             <button class="btn btn-primary" type="submit">Login</button>
-              <p style="margin-top:14px;font-size:13px;"><a href="forgot_password.php">Forgot your password?</a></p>
+            <p style="margin-top:14px;font-size:13px;"><a href="forgot_password.php">Forgot your password?</a></p>
           </div>
         </form>
       </div>

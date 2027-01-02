@@ -15,9 +15,9 @@ $pageTitle = 'Book Catalog';
 // --- 1. Handle Search Query ---
 $searchQuery = trim($_GET['q'] ?? '');
 
-// --- 2. Fetch Books from Database (FIXED SQL) ---
+// --- 2. Fetch Books from Database ---
 $sql = "SELECT b.book_id, b.title, b.author, b.category,
-               COUNT(bc.copy_id) AS total_copies,
+               COUNT(CASE WHEN bc.status IN ('available', 'on_loan') THEN 1 END) AS total_copies,
                SUM(CASE WHEN bc.status = 'available' THEN 1 ELSE 0 END) AS available_copies
         FROM books b
         LEFT JOIN book_copies bc ON bc.book_id = b.book_id";
@@ -44,7 +44,7 @@ $books = $stmt->fetchAll();
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
     body {
       background-color: #f3ebd9;

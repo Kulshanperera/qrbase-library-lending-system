@@ -76,7 +76,8 @@ $users = $pdo->query("SELECT * FROM users ORDER BY role ASC, full_name ASC")->fe
   <!-- Bootstrap CSS -->
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-
+  <link rel="stylesheet" href="../css/theme.css">
+  
   <style>
     body {
       background-color: #f3ebd9;

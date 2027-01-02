@@ -19,12 +19,12 @@ $stmt->execute([currentUserId()]);
 $me = $stmt->fetch();
 
 if (!$me) {
-    die("User account not found.");
+  die("User account not found.");
 }
 
 // --- 2. Fetch Active Loans ---
 $stmt = $pdo->prepare(
-    "SELECT l.loan_id, l.due_date, l.checkout_date, l.renewal_count, b.title
+  "SELECT l.loan_id, l.due_date, l.checkout_date, l.renewal_count, b.title
      FROM loans l
      JOIN book_copies bc ON bc.copy_id = l.copy_id
      JOIN books b ON b.book_id = bc.book_id
@@ -45,7 +45,7 @@ $activeLoans = $stmt->fetchAll();
 
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-  
+  <link rel="stylesheet" href="../css/theme.css">
   <style>
     body {
       background-color: #f3ebd9;
@@ -129,21 +129,22 @@ $activeLoans = $stmt->fetchAll();
         <h1 class="h2 mb-4" id="member-qr-heading">Member QR Code</h1>
 
         <!-- Button to toggle the QR code (Starts as "Show") -->
-        <button class="btn btn-success mb-4" type="button" data-bs-toggle="collapse"
-          data-bs-target="#qrCodeContainer" aria-expanded="false" aria-controls="qrCodeContainer">
+        <button class="btn btn-success mb-4" type="button" data-bs-toggle="collapse" data-bs-target="#qrCodeContainer"
+          aria-expanded="false" aria-controls="qrCodeContainer">
           <i class="bi bi-eye me-1" id="qrToggleIcon"></i>
           <span id="qrToggleText">Show QR Code</span>
         </button>
 
         <!-- Collapsible Container (Starts hidden with 'collapse' instead of 'collapse show') -->
         <div class="collapse" id="qrCodeContainer">
-          <p class="text-muted mb-2" style="font-size:14px;">Show this at the circulation desk to borrow or return a book.</p>
-          
+          <p class="text-muted mb-2" style="font-size:14px;">Show this at the circulation desk to borrow or return a
+            book.</p>
+
           <div class="qr-box">
             <!-- The div where the QR code will be generated -->
             <div id="member-qr"></div>
           </div>
-          
+
           <p class="font-monospace text-muted mb-0" style="font-size:14px;">
             <?= h($me['qr_code'] ?? 'No QR generated') ?>
           </p>
@@ -153,11 +154,12 @@ $activeLoans = $stmt->fetchAll();
       <!-- Card 2: Books on Loan -->
       <div class="custom-card mt-4">
         <h2 class="h2 mb-4" id="loans-heading">Books Currently On Loan</h2>
-        
+
         <?php if (empty($activeLoans)): ?>
           <div class="alert alert-info mb-0">
-            <i class="bi bi-info-circle me-2"></i> You don't have any books out right now. 
-            Visit the <a href="<?= h($baseUrl) ?>/UserBookCatalogPage.php" class="alert-link">catalog</a> to see what's available.
+            <i class="bi bi-info-circle me-2"></i> You don't have any books out right now.
+            Visit the <a href="<?= h($baseUrl) ?>/UserBookCatalogPage.php" class="alert-link">catalog</a> to see what's
+            available.
           </div>
         <?php else: ?>
           <div class="table-responsive">
@@ -171,29 +173,32 @@ $activeLoans = $stmt->fetchAll();
                 </tr>
               </thead>
               <tbody>
-                <?php foreach ($activeLoans as $loan): ?>
-                  <tr>
-                    <td class="fw-semibold"><?= h($loan['title']) ?></td>
-                    <td><?= formatDate($loan['checkout_date']) ?></td>
-                    <td>
-                      <?= formatDate($loan['due_date']) ?>
-                      <br>
-                      <?php if (isOverdue($loan['due_date'])): ?>
-                        <span class="badge bg-danger mt-1"><i class="bi bi-exclamation-triangle me-1"></i><?= daysOverdue($loan['due_date']) ?> day(s) overdue</span>
-                      <?php elseif (isDueSoon($loan['due_date'])): ?>
-                        <span class="badge bg-warning text-dark mt-1"><i class="bi bi-clock me-1"></i>Due soon</span>
-                      <?php else: ?>
-                        <span class="badge bg-success mt-1"><i class="bi bi-check-circle me-1"></i>On track</span>
-                      <?php endif; ?>
-                    </td>
-                    <td><?= (int) $loan['renewal_count'] ?> / <?= MAX_RENEWALS ?></td>
-                  </tr>
-                <?php endforeach; ?>
+          <?php foreach ($activeLoans as $loan): ?>
+            <tr>
+              <td class="fw-semibold"><?= h($loan['title']) ?></td>
+              <td><?= formatDate($loan['checkout_date']) ?></td>
+              <td>
+            <?= formatDate($loan['due_date']) ?>
+                <br>
+            <?php if (isOverdue($loan['due_date'])): ?>
+              <span class="badge bg-danger mt-1"><i
+                class="bi bi-exclamation-triangle me-1"></i><?= daysOverdue($loan['due_date']) ?> day(s)
+                overdue</span>
+            <?php elseif (isDueSoon($loan['due_date'])): ?>
+              <span class="badge bg-warning text-dark mt-1"><i class="bi bi-clock me-1"></i>Due soon</span>
+            <?php else: ?>
+              <span class="badge bg-success mt-1"><i class="bi bi-check-circle me-1"></i>On track</span>
+            <?php endif; ?>
+              </td>
+              <td><?= (int) $loan['renewal_count'] ?> / <?= MAX_RENEWALS ?></td>
+            </tr>
+          <?php endforeach; ?>
               </tbody>
             </table>
           </div>
           <p class="text-muted mt-3 mb-0" style="font-size:13px;">
-            <i class="bi bi-info-circle me-1"></i> To renew, take your member QR code to a member of staff — renewals aren't self-service in this version.
+            <i class="bi bi-info-circle me-1"></i> To renew, take your member QR code to a member of staff — renewals
+            aren't self-service in this version.
           </p>
         <?php endif; ?>
       </div>
@@ -206,14 +211,14 @@ $activeLoans = $stmt->fetchAll();
   </footer>
 
   <script src="../js/bootstrap.bundle.min.js"></script>
-  
+
   <!-- QR Code Library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  
+
   <script>
-    // 1. Generate the QR Code 
+    // 1. Generate the QR Code
     <?php if (!empty($me['qr_code'])): ?>
-      new QRCode(document.getElementById("member-qr"), {
+        new QRCode(document.getElementById("member-qr"), {
         text: "<?= h($me['qr_code']) ?>",
         width: 180,
         height: 180,
@@ -247,7 +252,7 @@ $activeLoans = $stmt->fetchAll();
           // This triggers the Bootstrap collapse to hide
           var bsCollapse = bootstrap.Collapse.getInstance(qrContainer);
           if (!bsCollapse) {
-             bsCollapse = new bootstrap.Collapse(qrContainer, { toggle: false });
+            bsCollapse = new bootstrap.Collapse(qrContainer, { toggle: false });
           }
           bsCollapse.hide();
         }, 10000); // 10,000 milliseconds = 10 seconds

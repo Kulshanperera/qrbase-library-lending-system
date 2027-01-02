@@ -98,6 +98,8 @@ $pageTitle = 'Register';
   <title><?= h($pageTitle) ?> | <?= h(SITE_NAME) ?></title>
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="../css/theme.css">
+
   <style>
     body {
       background-color: #f3ebd9;

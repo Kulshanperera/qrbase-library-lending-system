@@ -89,7 +89,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_copy'])) {
   $copyId = (int) $_POST['copy_id'];
   $bookId = (int) $_POST['book_id'];
 
-  // Check if this specific copy is currently on loan
   $stmt = $pdo->prepare(
     "SELECT COUNT(*) as c FROM loans WHERE copy_id = ? AND return_date IS NULL"
   );
@@ -99,7 +98,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_copy'])) {
   if ($result['c'] > 0) {
     $_SESSION['flash_error'] = 'Cannot remove this book copy — it is currently on loan to a member. Please return it first.';
   } else {
-    // SOFT DELETE: Mark status as 'removed' instead of physical DELETE
     $stmt = $pdo->prepare("UPDATE book_copies SET status = 'removed' WHERE copy_id = ?");
     $stmt->execute([$copyId]);
     $_SESSION['flash_success'] = 'Book copy removed successfully. Its QR code is now inactive.';
@@ -164,7 +162,6 @@ if ($viewId) {
   $stmt->execute([$viewId]);
   $viewBook = $stmt->fetch();
 
-  // ONLY fetch active copies (available or on_loan), completely hide 'removed'
   $stmt = $pdo->prepare(
     "SELECT * FROM book_copies 
      WHERE book_id = ? AND status IN ('available', 'on_loan') 
@@ -193,11 +190,10 @@ if ($editId) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= h($pageTitle) ?> | Library Lending System</title>
 
-  <!-- Bootstrap CSS -->
   <link rel="stylesheet" href="../css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="../css/theme.css">
 
-  <!-- Custom CSS -->
   <style>
     body {
       background-color: #f3ebd9;
@@ -222,11 +218,27 @@ if ($editId) {
       background-color: #152a23;
       color: white;
     }
+
+    /* Compact Catalog Book Card */
+    .catalog-book-card {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      background: #ffffff;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .catalog-book-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 14px rgba(0,0,0,0.08);
+    }
+
+    .catalog-book-card .card-body {
+      padding: 1rem;
+    }
   </style>
 </head>
 
 <body>
-  <!-- ================= HEADER / NAVBAR ================= -->
   <nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
     <div class="container">
       <a class="navbar-brand d-flex align-items-center fw-bold" href="HomePage.php">
@@ -246,22 +258,21 @@ if ($editId) {
               <?= isActive('AdminLoggedInPage.php') ? 'aria-current="page"' : '' ?>
               href="<?= h($baseUrl) ?>/AdminLoggedInPage.php">Dashboard</a>
           </li>
-
           <li class="nav-item">
             <a class="nav-link<?= isActive('AdminAddUsersPage.php') ? ' active' : '' ?>"
               <?= isActive('AdminAddUsersPage.php') ? 'aria-current="page"' : '' ?>
               href="<?= h($baseUrl) ?>/AdminAddUsersPage.php">Users</a>
           </li>
-
           <li class="nav-item">
-            <a class="nav-link<?= isActive('AdminAddBooks.php') ? ' active' : '' ?>" <?= isActive('AdminAddBooks.php') ? 'aria-current="page"' : '' ?> href="<?= h($baseUrl) ?>/AdminAddBooks.php">Catalog</a>
+            <a class="nav-link<?= isActive('AdminAddBooks.php') ? ' active' : '' ?>"
+              <?= isActive('AdminAddBooks.php') ? 'aria-current="page"' : '' ?>
+              href="<?= h($baseUrl) ?>/AdminAddBooks.php">Catalog</a>
           </li>
           <li class="nav-item ms-lg-3">
             <span class="navbar-text small">
               Signed in as <strong><?= h(currentName()) ?></strong> (<?= h($role) ?>)
             </span>
           </li>
-
           <li class="nav-item ms-lg-2">
             <a class="btn btn-outline-light btn-sm" href="<?= h($baseUrl) ?>/LogoutPage.php">
               <i class="bi bi-box-arrow-right me-1"></i> Log out
@@ -271,13 +282,10 @@ if ($editId) {
       </div>
     </div>
   </nav>
-  <!-- ================= END HEADER ================= -->
 
-  <!-- ================= MAIN CONTENT ================= -->
   <div class="container mt-5">
-    <div class="w-100" style="max-width: 950px; margin: 0 auto;">
+    <div class="w-100" style="max-width: 1050px; margin: 0 auto;">
 
-      <!-- Display Messages -->
       <?php if ($error): ?>
         <div class="alert alert-danger alert-dismissible fade show shadow-sm">
           <i class="bi bi-exclamation-triangle-fill me-2"></i> <?= h($error) ?>
@@ -299,34 +307,29 @@ if ($editId) {
           </div>
           <div>
             <h2 class="fw-bold mb-0" style="color: #1f3f35;">Add New Book</h2>
-            <p class="text-muted mb-0" style="font-size: 14px;">Fill in the details below to add a new title to the
-              catalog.</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Fill in the details below to add a new title to the catalog.</p>
           </div>
         </div>
 
         <form class="needs-validation" method="post" action="" novalidate>
           <div class="form-floating mb-3">
             <input type="text" name="title" class="form-control" id="bookTitle" placeholder="Book Title" required>
-            <label for="bookTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span
-                class="text-danger">*</span></label>
+            <label for="bookTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span class="text-danger">*</span></label>
             <div class="invalid-feedback">Please enter the book title.</div>
           </div>
 
           <div class="row g-3 mb-3">
             <div class="col-md-6">
               <div class="form-floating">
-                <input type="text" name="author" class="form-control" id="bookAuthor" placeholder="Book Author"
-                  required>
-                <label for="bookAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span
-                    class="text-danger">*</span></label>
+                <input type="text" name="author" class="form-control" id="bookAuthor" placeholder="Book Author" required>
+                <label for="bookAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span class="text-danger">*</span></label>
                 <div class="invalid-feedback">Please enter the author.</div>
               </div>
             </div>
             <div class="col-md-6">
               <div class="form-floating">
                 <input type="text" name="isbn" class="form-control" id="bookIsbn" placeholder="Book ISBN" required>
-                <label for="bookIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span
-                    class="text-danger">*</span></label>
+                <label for="bookIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span class="text-danger">*</span></label>
                 <div class="invalid-feedback">Please enter the ISBN.</div>
               </div>
             </div>
@@ -337,8 +340,7 @@ if ($editId) {
               <div class="form-floating">
                 <input class="form-control" list="categoryOptions" id="bookCategory" name="category"
                   placeholder="Type to search category..." required>
-                <label for="bookCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span
-                    class="text-danger">*</span></label>
+                <label for="bookCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span class="text-danger">*</span></label>
                 <datalist id="categoryOptions">
                   <option value="Art & Design">
                   <option value="Biography">
@@ -378,10 +380,8 @@ if ($editId) {
 
             <div class="col-md-6">
               <div class="form-floating">
-                <input type="text" name="publisher" class="form-control" id="bookPublisher" placeholder="Book Publisher"
-                  required>
-                <label for="bookPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span
-                    class="text-danger">*</span></label>
+                <input type="text" name="publisher" class="form-control" id="bookPublisher" placeholder="Book Publisher" required>
+                <label for="bookPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span class="text-danger">*</span></label>
                 <div class="invalid-feedback">Please enter the publisher.</div>
               </div>
             </div>
@@ -395,61 +395,74 @@ if ($editId) {
         </form>
       </div>
 
-      <!-- Card 2: Catalog Table -->
+      <!-- Card 2: Graphical Catalog Grid (Space-Saving) -->
       <div class="custom-card">
         <h2 class="fw-bold mb-4" style="color: #1f3f35;">Current Catalog</h2>
 
-        <div class="table-responsive">
-          <table class="table table-hover table-bordered align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>Title</th>
-                <th>Author</th>
-                <th>ISBN</th>
-                <th>Category</th>
-                <th>Publisher</th>
-                <th>Copies</th>
-                <th class="text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($books as $b): ?>
-                <tr>
-                  <td><?= h($b['title']) ?></td>
-                  <td><?= h($b['author']) ?></td>
-                  <td><?= h($b['isbn']) ?></td>
-                  <td><?= h($b['category']) ?></td>
-                  <td><?= h($b['publisher']) ?></td>
-                  <td>
-                    <?php if ((int) $b['total_copies'] === 0): ?>
-                      <span class="badge bg-danger">No Copies Added</span>
-                    <?php else: ?>
-                      <?= (int) $b['available_copies'] ?> / <?= (int) $b['total_copies'] ?> available
-                    <?php endif; ?>
-                  </td>
-                  <td class="text-center">
-                    <div class="btn-group" role="group" aria-label="Book Actions">
-                      <a href="?edit=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-secondary">
-                        <i class="bi bi-pencil"></i> Edit
+        <?php if (empty($books)): ?>
+          <div class="alert alert-warning mb-0">No books in the catalog yet.</div>
+        <?php else: ?>
+          <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            <?php foreach ($books as $b): ?>
+              <div class="col">
+                <div class="catalog-book-card h-100 d-flex flex-column justify-content-between">
+                  <div class="card-body">
+                    
+                    <!-- Category & Copies Row -->
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                      <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" style="font-size: 11px;">
+                        <i class="bi bi-tag-fill me-1"></i><?= h($b['category']) ?>
+                      </span>
+                      
+                      <?php if ((int) $b['total_copies'] === 0): ?>
+                        <span class="badge bg-danger" style="font-size: 11px;">No Copies</span>
+                      <?php else: ?>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 11px;">
+                          <?= (int) $b['available_copies'] ?> / <?= (int) $b['total_copies'] ?> available
+                        </span>
+                      <?php endif; ?>
+                    </div>
+
+                    <!-- Title -->
+                    <h5 class="fw-bold text-dark mb-1" style="font-size: 16px;"><?= h($b['title']) ?></h5>
+
+                    <!-- Author -->
+                    <p class="text-muted mb-2" style="font-size: 13px;">
+                      <i class="bi bi-person me-1"></i><?= h($b['author']) ?>
+                    </p>
+
+                    <!-- ISBN & Publisher compact info -->
+                    <div class="text-muted mb-2" style="font-size: 12px;">
+                      <div><strong>ISBN:</strong> <?= h($b['isbn']) ?></div>
+                      <div><strong>Publisher:</strong> <?= h($b['publisher']) ?></div>
+                    </div>
+
+                  </div>
+
+                  <!-- 3 Action Buttons at Bottom of Card -->
+                  <div class="card-footer bg-transparent border-top p-2">
+                    <div class="d-flex gap-1 justify-content-between">
+                      <a href="?edit=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-secondary flex-fill" title="Edit">
+                        <i class="bi bi-pencil"></i>
                       </a>
-                      <a href="?view=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-gear"></i> Add Copy
+                      <a href="?view=<?= (int) $b['book_id'] ?>" class="btn btn-sm btn-outline-primary flex-fill" title="Add Copy">
+                        <i class="bi bi-qr-code"></i>
                       </a>
-                      <form method="post" class="d-inline"
-                        onsubmit="return confirm('Remove this title from the catalog?');">
+                      <form method="post" class="flex-fill d-flex" onsubmit="return confirm('Remove this title from the catalog?');">
                         <input type="hidden" name="delete_book" value="1">
                         <input type="hidden" name="book_id" value="<?= (int) $b['book_id'] ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">
-                          <i class="bi bi-trash"></i> Remove
+                        <button type="submit" class="btn btn-sm btn-outline-danger w-100" title="Remove">
+                          <i class="bi bi-trash"></i>
                         </button>
                       </form>
                     </div>
-                  </td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
+                  </div>
+
+                </div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
       </div>
 
       <!-- Card 3: Edit Book Form -->
@@ -464,27 +477,21 @@ if ($editId) {
             <input type="hidden" name="book_id" value="<?= (int) $editBook['book_id'] ?>">
 
             <div class="form-floating mb-3">
-              <input type="text" name="title" class="form-control" id="editTitle"
-                value="<?= h($editBook['title']) ?>" required>
-              <label for="editTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span
-                  class="text-danger">*</span></label>
+              <input type="text" name="title" class="form-control" id="editTitle" value="<?= h($editBook['title']) ?>" required>
+              <label for="editTitle"><i class="bi bi-book me-2 text-muted"></i>Book Title <span class="text-danger">*</span></label>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <div class="form-floating">
-                  <input type="text" name="author" class="form-control" id="editAuthor"
-                    value="<?= h($editBook['author']) ?>" required>
-                  <label for="editAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span
-                      class="text-danger">*</span></label>
+                  <input type="text" name="author" class="form-control" id="editAuthor" value="<?= h($editBook['author']) ?>" required>
+                  <label for="editAuthor"><i class="bi bi-person me-2 text-muted"></i>Book Author <span class="text-danger">*</span></label>
                 </div>
               </div>
               <div class="col-md-6">
                 <div class="form-floating">
-                  <input type="text" name="isbn" class="form-control" id="editIsbn"
-                    value="<?= h($editBook['isbn']) ?>" required>
-                  <label for="editIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span
-                      class="text-danger">*</span></label>
+                  <input type="text" name="isbn" class="form-control" id="editIsbn" value="<?= h($editBook['isbn']) ?>" required>
+                  <label for="editIsbn"><i class="bi bi-upc-scan me-2 text-muted"></i>Book ISBN <span class="text-danger">*</span></label>
                 </div>
               </div>
             </div>
@@ -494,16 +501,13 @@ if ($editId) {
                 <div class="form-floating">
                   <input class="form-control" list="categoryOptions" id="editCategory" name="category"
                     value="<?= h($editBook['category']) ?>" placeholder="Type to search category..." required>
-                  <label for="editCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span
-                      class="text-danger">*</span></label>
+                  <label for="editCategory"><i class="bi bi-tags me-2 text-muted"></i>Book Category <span class="text-danger">*</span></label>
                 </div>
               </div>
               <div class="col-md-6">
                 <div class="form-floating">
-                  <input type="text" name="publisher" class="form-control" id="editPublisher"
-                    value="<?= h($editBook['publisher']) ?>" required>
-                  <label for="editPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span
-                      class="text-danger">*</span></label>
+                  <input type="text" name="publisher" class="form-control" id="editPublisher" value="<?= h($editBook['publisher']) ?>" required>
+                  <label for="editPublisher"><i class="bi bi-building me-2 text-muted"></i>Book Publisher <span class="text-danger">*</span></label>
                 </div>
               </div>
             </div>
@@ -531,8 +535,7 @@ if ($editId) {
 
             <div class="row align-items-end">
               <div class="col-md-8">
-                <p class="mb-0 text-muted">Click the button to generate a unique QR code and add a new physical copy of
-                  this book to the system.</p>
+                <p class="mb-0 text-muted">Click the button to generate a unique QR code and add a new physical copy of this book to the system.</p>
               </div>
               <div class="col-md-4 text-md-end mt-2 mt-md-0">
                 <button type="submit" class="btn btn-issue w-100">Add Copy & Generate QR</button>
@@ -552,7 +555,6 @@ if ($editId) {
                     <div id="copy-qr-<?= $i ?>" class="d-flex justify-content-center mb-2"></div>
                     <p class="mb-1 font-monospace" style="font-size:12px;"><?= h($c['qr_code']) ?></p>
 
-                    <!-- FIXED: Clear Available / On Loan badge -->
                     <?php if ($c['status'] === 'available'): ?>
                       <span class="badge bg-success mb-2">Available</span>
                     <?php else: ?>
@@ -582,8 +584,7 @@ if ($editId) {
                 });
               <?php endforeach; ?>
             </script>
-            <p class="text-muted mt-3" style="font-size:13px;">Print this page to produce physical QR labels for each copy.
-            </p>
+            <p class="text-muted mt-3" style="font-size:13px;">Print this page to produce physical QR labels for each copy.</p>
           <?php endif; ?>
         </div>
       <?php endif; ?>
@@ -591,15 +592,12 @@ if ($editId) {
     </div>
   </div>
 
-  <!-- ================= FOOTER ================= -->
   <footer class="text-center py-4 mt-auto">
     <p class="text-muted mb-0">Library Lending System &middot; 2026</p>
   </footer>
 
-  <!-- Bootstrap JavaScript -->
   <script src="../js/bootstrap.bundle.min.js"></script>
 
-  <!-- Bootstrap Form Validation Script -->
   <script>
     (function () {
       'use strict'
